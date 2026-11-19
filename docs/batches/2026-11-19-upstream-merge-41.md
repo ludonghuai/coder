@@ -4,7 +4,7 @@
 > 编制：主 agent · 2026-11-19 · 来源 = 用户 2026-11-19 01:27「你把代码拉一下合并一下就行，thincoder也更新合并到82版本」。
 > 台账 = #263（core · 归批）。前情 = docs/batches/2026-11-18-upstream-merge-8.md §6（已收口 2026-11-18）。
 ## §1 讨论（主 agent）
-**状态行**：🔄 进行中（…）
+**状态行**：已收口 2026-11-19
 <§1 模板占位：本批条目 / 关键判据 / 授权口径>
 
 ### 上游 41 提交（含 v2.0.3）并入
@@ -247,6 +247,14 @@ VERDICT: changes-required
 VERDICT: pass
 
 ## §4 用户批准（主 agent）
+
+### 用户批准（上游 41 提交实施）
+
+- **原话**：「你把代码拉一下合并一下就行，thincoder也更新合并到82版本」（2026-11-19 01:27）——批内授权覆盖：拉取、合并、解冲突、验证、提交。
+- **评审点火**：「发」（02:31 · 01:49 两轮），评审轮 1 changes-required → 修轮 → 轮 2 pass。
+- **父裁一项**：`serversFor` 空断言按上游新语义删除（2026-11-19，见 §5 与 §6「本批偏离」）。
+- **未批准而在上抛项里的**：thincoder 仓合到 0.12.82 —— 见 §2.11，须另开锚定 `D:\baocode\thincoder` 的会话，本批不做。
+
 ## §5 实施记录（eng-coder）
 **状态行**：实施完成（上游 41 提交合并工作树已解完并逐档复核；A2 的 1 条失败为上游客端既有失败（已裁）；交回父代理落合并提交）
 
@@ -297,3 +305,42 @@ VERDICT: pass
 - 集成面：§2.8 判零行，本批不改 `test/RTM.md`；交付面集成运行归 §6 收口线，本批不跑 ⇒ **未做集成测试验证，父侧收口运行是唯一一次集成测试运行**。
 
 ## §6 验证与收口（父代理）
+
+### 验证与收口（上游 41 提交）
+
+**落盘**
+
+- 合并提交 **`ebb1db60`**（父：`e94b17f6` + 上游 tip；92 档随上游，3 处冲突解完）。
+- 与上游关系：落后 **0**；tag `v2.0.3` 已在本地。
+- 冲突标记 0 行；`git diff --diff-filter=U` 0 档。
+
+**读数**
+
+| 项 | 读数 |
+|---|---|
+| `flutter analyze --no-pub` | 合后 **error 0**（11 条 = 2 warning + 9 info）；合基 `e94b17f6` 独立 worktree 同读数 ⇒ **新增 error 0** |
+| A2 变更面单测 | `host_tools_test` + `host_mcp_server_test` + `bots_test` = **89 过 / 1 失** |
+| A2 读法 | **A2 = 除该条外全绿**。失败条 = 上游自带 `its chat read again as the app starts, and read further back, is nothing new`（`expect(session.loadingHistory, isTrue)`）；在干净 `origin/main` 检出（worktree `D:\baocode-upstream-test`）上同断言同失败 ⇒ **合前既有，非本批引入**，未为其改任何代码 |
+| A3 冲突标记 | 0 |
+| A4 符号读数 | `static bool loadsTool(` = 1 · `loadsTool(call.cwd` = 1 |
+| A5 numstat | `claude_sdk_tools.dart` = `24 159`（增 24 ≤ 40） |
+| A6 四处登记 | §2 四成员 + 两条件 · §3 四成员 + 薄类八成员 · §7.2 四项 · §7.1 ③ 第四项出处 —— 逐符号对上；§7.3 的 2026-11-04 行未按合后形态改 |
+| A7 逐档对账 | 上游本批触 **92 档**：非零 **21 档**逐档命中 §3 登记行；**71 档**零输出判纯上游面；**无表外档** |
+| A8 l10n | `flutter gen-l10n` 连跑两次，`lib/l10n/` numstat 跑前跑后不变（258/330/228/221/55）⇒ 幂等 |
+
+**本批偏离（均已在 §5 披露）**
+
+- **设计 §2.9 决策 3 未照做（父裁）**：上游有意改 `Bots.offersTool` 语义（项目 agent 也拿 session 工具），我方 `serversFor(app)` 空断言必假 ⇒ 删该断言、只留上游泛化断言；`fork-deltas` 的 `bots_test` 行已随之改为 10 处、无 `serversFor`、`+38/−37`。
+- `bots_test.dart` 补一条 `claude_sdk_tools.dart` import：上游新用例直调 `ClaudeSdkTools.handle`，而 re-export 清单不含该类 ⇒ 不补不编译，属冲突解法的必要配套（自有档，无需登记）。
+
+**评审遗留处置**
+
+- 轮 2 的 🟡 #17（l10n 行节坐标）与 🔵 #18（`test/host_tools/**` 缺自有资产登记）已由设计席修轮落盘；🔵 #19（实现类清单）经实测仅 `Bots` 与 `_Gate` 两处，现文准确，不改。
+
+**未做（另一批）**
+
+- thincoder 仓合到 **0.12.82** 与版本常量 `_thincoderVersion` —— 见 §2.11 上抛项，须在锚定 `D:\baocode\thincoder` 的会话里先合树、后改常量。
+
+**暂缓批复核**：无。
+
+**残留**：两个只读 worktree（`D:\baocode-base` = 合基、`D:\baocode-upstream-test` = `origin/main`）为 A1/A2 归因现场，收口后可 `git worktree remove` 清掉（不影响读数）。
