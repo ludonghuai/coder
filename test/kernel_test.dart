@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bao_remote/claude.dart'
     show ClaudeHistoryPage, ClaudeNotInstalled;
 import 'package:baocode/chat/chat_models.dart';
+import 'package:baocode/chat/compaction_text.dart';
+import 'package:baocode/l10n/app_localizations_zh.dart';
 import 'package:baocode/chat/widgets/agent_step.dart' show AgentStep;
 import 'package:baocode/models/model_provider.dart' show ModelProvider;
 import 'package:baocode/models/model_providers.dart' show ModelProviders;
@@ -368,6 +370,65 @@ void main() {
         [for (var i = 0; i < transcript.length; i++) transcript.itemAt(i)]
             .whereType<UserMessageItem>(),
         hasLength(1),
+      );
+    });
+
+    test('a compaction the provider forced says so: live or kept', () {
+      final transcript = Transcript();
+      var seq = 0;
+      final translator = ClaudeTranslator(
+        emit: transcript.apply,
+        nextSeq: () => ++seq,
+      );
+      translator
+        ..translate({
+          'type': 'system',
+          'subtype': 'compact_boundary',
+          'uuid': 'at-window',
+          'compact_metadata': {'trigger': 'auto', 'pre_tokens': 467000},
+        })
+        ..translate({
+          'type': 'system',
+          'subtype': 'compact_boundary',
+          'uuid': 'live',
+          'compact_metadata': {
+            'trigger': 'auto',
+            'pre_tokens': 253000,
+            'post_tokens': 12000,
+            'reason': 'prompt_too_long',
+            'context_window': 500000,
+          },
+        })
+        ..translate({
+          'type': 'system',
+          'subtype': 'compact_boundary',
+          'uuid': 'kept',
+          'compactMetadata': {
+            'trigger': 'auto',
+            'preTokens': 253000,
+            'reason': 'prompt_too_long',
+            'contextWindow': 500000,
+          },
+        });
+      final notices = [
+        for (var i = 0; i < transcript.length; i++) transcript.itemAt(i),
+      ].whereType<NoticeItem>().toList();
+      expect(notices, hasLength(3));
+      expect(
+        notices[0].text,
+        startsWith('Conversation compacted automatically'),
+      );
+      expect(notices[0].compaction!.tooLong, isFalse);
+      for (final notice in notices.skip(1)) {
+        expect(notice.text, contains('refused it as too long'));
+        expect(notice.text, contains('500.0k context set'));
+        expect(notice.compaction!.tooLong, isTrue);
+      }
+      // Said in the app's language.
+      expect(
+        notices[1].compaction!.describe(AppLocalizationsZh()),
+        '对话已提前压缩：服务商以超出模型上下文为由拒绝了请求，'
+        '模型实际能用的比设定的 500.0k 小 · 253.0k → 12.0k token',
       );
     });
 
@@ -7354,6 +7415,81 @@ exec /usr/bin/env "\$@"
       ]);
       expect(storage.fork(id, into, before: 'nope'), throwsStateError);
       expect(storage.fork('../p', into), throwsArgumentError);
+    });
+
+    test('a fork keeps tools called at once, each with its result', () async {
+      final root = await Directory.systemTemp.createTemp('baocode-storage-');
+      addTearDown(() => root.delete(recursive: true));
+      final config = '${root.path}/config';
+      const id = 'aaaaaaaa-1111-4111-8111-111111111111';
+      const into = 'bbbbbbbb-2222-4222-8222-222222222222';
+      Map<String, Object?> call(String uuid, String parent, String tool) => {
+        'type': 'assistant',
+        'uuid': uuid,
+        'parentUuid': parent,
+        'message': {
+          'id': 'msg_1',
+          'role': 'assistant',
+          'content': [
+            {'type': 'tool_use', 'id': tool, 'name': 'Read'},
+          ],
+        },
+      };
+      Map<String, Object?> result(String uuid, String parent, String tool) => {
+        'type': 'user',
+        'uuid': uuid,
+        'parentUuid': parent,
+        'sourceToolAssistantUUID': parent,
+        'message': {
+          'role': 'user',
+          'content': [
+            {'type': 'tool_result', 'tool_use_id': tool},
+          ],
+        },
+      };
+      // As the CLI writes two reads at once: the second result hangs off
+      // the second call, the first off the first, and the turn goes on
+      // from the first's.
+      File('$config/projects/-p/$id.jsonl')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          [
+            {
+              'type': 'user',
+              'uuid': 'u1',
+              'parentUuid': null,
+              'message': {'role': 'user', 'content': 'read both'},
+            },
+            call('c1', 'u1', 't1'),
+            call('c2', 'c1', 't2'),
+            result('r2', 'c2', 't2'),
+            result('r1', 'c1', 't1'),
+            {
+              'type': 'assistant',
+              'uuid': 'a2',
+              'parentUuid': 'r1',
+              'message': {'id': 'msg_2', 'role': 'assistant', 'content': 'ok'},
+            },
+            // A subagent's line: not the conversation's.
+            {
+              'type': 'assistant',
+              'uuid': 'side',
+              'parentUuid': 'u1',
+              'isSidechain': true,
+              'message': {'id': 'msg_1', 'role': 'assistant', 'content': []},
+            },
+          ].map((line) => '${jsonEncode(line)}\n').join(),
+        );
+      final storage = ClaudeStorage(configDir: config);
+
+      final path = await storage.fork(id, into);
+      expect(
+        [
+          for (final line in File(path).readAsLinesSync())
+            (jsonDecode(line) as Map)['uuid'],
+        ],
+        ['u1', 'c1', 'c2', 'r2', 'r1', 'a2'],
+      );
     });
 
     test('a folder\'s sessions move to another\'s, with what is kept beside '

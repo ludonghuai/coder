@@ -85,6 +85,11 @@ abstract final class HostTools {
   static bool _offers(String cwd, String tool) =>
       (_tools[tool]?.offeredIn?.call(cwd) ?? true) && offersTool(cwd, tool);
 
+  /// Whether [tool] is always in the prompt of an agent working in [cwd]
+  /// though not everywhere: the gate's say, or it is not when there is none.
+  static bool loadsTool(String cwd, String name) =>
+      gate?.loadsTool(cwd, name) ?? false;
+
   /// Whether what [feature] tells of its tools is told an agent working in
   /// [cwd]: the gate's say, or all of it when there is none.
   static bool tellsFeature(String cwd, String feature) =>
@@ -156,7 +161,8 @@ abstract final class HostTools {
                   'name': tool.name,
                   'description': tool.description,
                   'inputSchema': tool.inputSchema,
-                  if (tool.alwaysLoad) '_meta': {'anthropic/alwaysLoad': true},
+                  if (tool.alwaysLoad || loadsTool(call.cwd, tool.name))
+                    '_meta': {'anthropic/alwaysLoad': true},
                 },
           ],
         });

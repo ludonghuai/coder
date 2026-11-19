@@ -123,6 +123,10 @@ Map<String, Object?> claudeSdkText(String text) => {
 abstract interface class ClaudeSdkGate {
   bool offersTool(String cwd, String tool);
 
+  /// Whether [tool] is always in the prompt of an agent working in [cwd]
+  /// ([ClaudeSdkTool.alwaysLoad]), though not everywhere.
+  bool loadsTool(String cwd, String tool);
+
   /// Whether what [feature] tells of its tools ([ClaudeSdkTools.instruct])
   /// is told there.
   bool tellsFeature(String cwd, String feature);

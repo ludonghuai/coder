@@ -3,16 +3,21 @@ import 'dart:async';
 import 'package:baocode/host_tools/host_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Which (folder, tool) pairs are offered, which (folder, feature) pairs are
-/// told, and that a tool there may wait on the user (see [ClaudeSdkGate]).
+/// Which (folder, tool) pairs are offered, which are always loaded there
+/// though not everywhere, which (folder, feature) pairs are told, and that a
+/// tool there may wait on the user (see [ClaudeSdkGate]).
 final class _Gate implements ClaudeSdkGate {
-  _Gate(this.offered, {this.told = const {}});
+  _Gate(this.offered, {this.told = const {}, this.loaded = const {}});
 
   final Set<(String, String)> offered;
   final Set<(String, String)> told;
+  final Set<(String, String)> loaded;
 
   @override
   bool offersTool(String cwd, String tool) => offered.contains((cwd, tool));
+
+  @override
+  bool loadsTool(String cwd, String tool) => loaded.contains((cwd, tool));
 
   @override
   bool tellsFeature(String cwd, String feature) =>
@@ -63,6 +68,28 @@ void main() {
     }, call);
     final tools = (list['result'] as Map)['tools'] as List;
     expect(tools.single, containsPair('_meta', {'anthropic/alwaysLoad': true}));
+  });
+
+  test('a tool the gate always loads says so, though not everywhere', () async {
+    addTearDown(() => HostTools.gate = null);
+    // The tool says nothing of its own: the gate does, in `/p`.
+    HostTools.register(_tool('echo'));
+    HostTools.gate = _Gate({('/p', 'echo')}, loaded: {('/p', 'echo')});
+    final listed = await HostTools.handle({
+      'id': 1,
+      'method': 'tools/list',
+    }, call);
+    final tools = (listed['result'] as Map)['tools'] as List;
+    expect(tools.single, containsPair('_meta', {'anthropic/alwaysLoad': true}));
+
+    // No gate to say it: the tool alone, and it says nothing of the sort.
+    HostTools.gate = null;
+    final again = await HostTools.handle({
+      'id': 2,
+      'method': 'tools/list',
+    }, call);
+    final tool = ((again['result'] as Map)['tools'] as List).single as Map;
+    expect(tool.containsKey('_meta'), isFalse);
   });
 
   test('says its features\' instructions as it is initialized', () async {
