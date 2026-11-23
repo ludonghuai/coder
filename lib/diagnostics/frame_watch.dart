@@ -272,10 +272,11 @@ class FrameWatch {
   }
 }
 
-/// The trees' sizes, the conversations shown, memory, the app's state, and in
-/// a tree past [FrameWatch.heavyObjects] where most of it is: the end of
-/// `[slow]`'s line, and of `[stall]`'s (one definition, so the two read side
-/// by side), and a hang's as it ends (`hang_watch.dart`).
+/// The trees' sizes, the conversations shown, what else registered a count
+/// ([FrameWatch.counts]), memory, the app's state, and in a tree past
+/// [FrameWatch.heavyObjects] where most of it is: the end of `[slow]`'s line,
+/// and of `[stall]`'s (one definition, so the two read side by side), and a
+/// hang's as it ends (`hang_watch.dart`).
 String frameWatchState() {
   final binding = WidgetsBinding.instance;
   var objects = 0, nodes = 0;
