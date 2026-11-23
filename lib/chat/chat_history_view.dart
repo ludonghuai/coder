@@ -1835,12 +1835,15 @@ class _ChatHistoryViewState extends State<ChatHistoryView>
     if ((_pressOnMinimap || onBar) && event.buttons == kPrimaryMouseButton) {
       _scrub(true);
     }
+    // A press on the copy of the message that stays puts nothing in the list
+    // under it, so it selects nothing; a right click there still asks for its
+    // turn's revert, which is what `_pressOnSticky` must not take away.
     final elsewhere =
         _pressInEditor ||
         own ||
         onBar ||
         onInnerBar ||
-        _pressOnSticky ||
+        (_pressOnSticky && event.buttons & kSecondaryMouseButton == 0) ||
         _pressOnMinimap ||
         event.kind != PointerDeviceKind.mouse;
     _dragFrom = elsewhere || event.buttons != kPrimaryMouseButton
@@ -1863,10 +1866,14 @@ class _ChatHistoryViewState extends State<ChatHistoryView>
     } else if (!own && !onInnerBar) {
       _selectionFocusNode.requestFocus();
     }
-    if (!elsewhere && event.buttons & kSecondaryMouseButton != 0) {
-      _openMenu(event.position);
-      return;
-    }
+    final asksForMenu =
+        !elsewhere && event.buttons & kSecondaryMouseButton != 0;
+    if (asksForMenu) _openMenu(event.position);
+    // The bubble under a press records its turn's offer for that press alone:
+    // a menu that did not take it up (a file link's, or none) leaves nothing
+    // behind, so a later press at the same place cannot claim the wrong turn.
+    _turnMenu = null;
+    if (asksForMenu) return;
     // A touch on the text (no drag selects with one) lets go of what is
     // selected, as a click does.
     if (elsewhere &&
@@ -3394,7 +3401,8 @@ class _ChatHistoryViewState extends State<ChatHistoryView>
     return turnId == null ? null : (session: session, turnId: turnId, at: at);
   }
 
-  /// Offers the revert from the message at [index] on (§9), kernel idle.
+  /// Records the revert offer for the message at [index] on (§9), kernel idle:
+  /// the press's menu (`_openMenu`) takes it up in the same dispatch.
   void _showTurnMenu(int index, Offset at) {
     _turnMenu = null;
     final session = _session;
@@ -3405,18 +3413,24 @@ class _ChatHistoryViewState extends State<ChatHistoryView>
   }
 
   /// "Revert files from this turn…" for [menu]'s turn, at where it pressed.
-  void _showRevertMenu(({ChatSession session, String turnId, Offset at}) menu) =>
-      unawaited(showIdeMenu(
-        context,
-        position: menu.at,
-        entries: ideMenuGroups([[
+  void _showRevertMenu(
+    ({ChatSession session, String turnId, Offset at}) menu,
+  ) => unawaited(
+    showIdeMenu(
+      context,
+      position: menu.at,
+      entries: ideMenuGroups([
+        [
           IdeMenuAction(
             context.l10n.revertFromTurn,
-            onSelected: () => unawaited(
-              revertFilesFrom(context, menu.session, menu.turnId)),
+            onSelected: () =>
+                unawaited(revertFilesFrom(context, menu.session, menu.turnId)),
           ),
-        ]]),
-      ));
+        ],
+      ]),
+    ),
+  );
+
   /// Scrolls row [index] to the top of the view, [fraction] of the way
   /// down it, laid out yet or not.
   void _seek(int index, double fraction) {
