@@ -3650,7 +3650,7 @@ T99 已被 §23.1 预留给用量归属的补项（自动轮 ∥ 撤暂存轮）
 | 内置位置 | Windows：`<安装目录>\runtime\`（Inno 的 `{app}\runtime\`）；macOS：`BaoCode.app/Contents/Resources/runtime/`（§26.8）。理由：只读、与发版版本同生共死、升级整体替换、卸载带走；应用数据目录只放可变状态（配置 / 会话 / 日志），不混装二进制 |
 | 内置组成 | `runtime\node\node.exe`（85.7 MB，实测；macOS 为 `runtime\node\node`）+ `runtime\thincoder\{bin,src,package.json,LICENSE,node_modules\@thincoder\core\}`（≈6.8 MB，实测）+ `runtime\THIRD-PARTY-NOTICES.txt` |
 | 启动命令 | `runtime\node\node.exe runtime\thincoder\bin\thincoder.cjs acp`；`bin/thincoder.cjs:6` 的 `import("./thincoder.mjs")` 是运行期动态 import，源码树在位即可解析（实测可跑，§26.2） |
-| 构建源 | 本仓工作树 `thincoder/` 当前 HEAD；版本一致性判据 = 产物 `--version` == 构建脚本常量 `_thincoderVersion` == `thincoder-cli\package.json` 的 `version`（今天三者同为 `0.12.76`，实测；常量形态见 §26.8） |
+| 构建源 | 本仓工作树 `thincoder/` 当前 HEAD；版本一致性判据 = 产物 `--version` == 构建脚本常量 `_thincoderVersion` == `thincoder-cli\package.json` 的 `version`（三者同值；具体版本号逐批读，读数记批档，不写死在本档；常量形态见 §26.8） |
 | 数据目录 | `THINCODER_CONFIG_DIR` → `<应用数据目录>\runtime-data\thincoder`（**仅内置分支注入**，§26.5） |
 
 ### 26.2 打包可行性 spike（实测，2026-10-21 04:05–04:08，本机 Node v24.11.1）
@@ -3721,7 +3721,7 @@ T99 已被 §23.1 预留给用量归属的补项（自动轮 ∥ 撤暂存轮）
   - macOS：`<exe 目录>/../Resources/runtime`（= `BaoCode.app/Contents/Resources/runtime`，与 §26.8 的入包位置对齐；包内可执行文件在 `Contents/MacOS/`，上一层才是 `Contents/`）
   **内置存在** = `<runtime 根>/thincoder/bin/thincoder.cjs` 与 node 可执行文件（Windows `<runtime 根>/node/node.exe`；macOS `<runtime 根>/node/node`）两者都在。
   `executableDirectoryOverride` 的语义不变 = 「可执行文件所在目录」，平台规则作用于其后；`isMac` 缺省 `Platform.isMacOS`，测试直传以覆盖 macOS 形态（T112a / T113a）。这是宿主事实，不是发行 / 开发开关（D109 不变）。
-- `versionOf`（`thincoder_locator.dart:298`）加可选 `arguments`，内置情形跑 `<node> <cjs> --version`；`status()`（`:341`）用 `display` 进 `ThincoderFound.path`，于是设置页显示「In use: …\runtime\thincoder\bin\thincoder.cjs (0.12.76)」。
+- `versionOf`（`thincoder_locator.dart:298`）加可选 `arguments`，内置情形跑 `<node> <cjs> --version`；`status()`（`:341`）用 `display` 进 `ThincoderFound.path`，于是设置页显示「In use: …\runtime\thincoder\bin\thincoder.cjs (版本号 x.y.z，取树里 package.json 的 version)」。
 - **内置在但跑不起来**（node 存在、`--version` 返回 null）⇒ `status()` 报 `ThincoderFailed`，消息含内置 node 路径与「内置运行时无法启动」；不崩、**不改走 PATH**（判据只看文件在不在，「在」就是内置分支，见 §26.3 末行），T113b。
 - `launch()`（`thincoder_locator.dart:127-141`）返回值携带 `arguments` 与分支后的 environment（§26.5：仅内置分支注入）；`throughShell`（`:373`）对 `.exe` / 绝对路径的 node 为 false，内置路径不再过 shell。
 - `ThincoderLaunch`（`thincoder_transport.dart:40-68`）增 `arguments`（默认 `const [ThincoderLaunch.command]`），`withEnvironment` 同步携带。
@@ -3796,7 +3796,7 @@ $a = @(Get-ChildItem -Recurse -Force $p -ErrorAction SilentlyContinue)
 - `tool/build_windows.dart` 新增：
   1. `_nodeVersion = 'v24.11.1'` + `_nodeSha256`（`tool/build_windows.dart:102-103`，照 OpenSSH 先例 `:71-73`）：从 Node 官方下载 `node-v24.11.1-win-x64.zip` 到 `build\node\`，校验后取 `node.exe`。
   2. `_putRuntime(root, bundle)`：从工作树复制 `thincoder\thincoder-cli\{bin,src,package.json,LICENSE}` 与 `thincoder\thincoder-core\` 到 `bundle\runtime\thincoder\`，并把 core 放到 `runtime\thincoder\node_modules\@thincoder\core\`（`@thincoder/core` 的裸导入按 node 解析规则命中）；`node.exe` → `runtime\node\node.exe`；写 `runtime\THIRD-PARTY-NOTICES.txt`（thincoder / @thincoder/core 的 MIT 声明 + Node 的许可指向）。
-  3. **版本一致性校验（对常量，不对来源自比）**：`_thincoderVersion = '0.12.76'`（形同 `_nodeVersion`）为预期值，两道都比它——
+  3. **版本一致性校验（对常量，不对来源自比）**：`_thincoderVersion`（形同 `_nodeVersion`；取值 = 树里 `thincoder-cli/package.json` 的 `version`）为预期值，两道都比它——
     ① 源码树 `thincoder-cli\package.json.version` == `_thincoderVersion`（构建源是预期的那份）；
     ② 产物 `node.exe runtime\thincoder\bin\thincoder.cjs --version` == `_thincoderVersion`（拷进去的能跑、且是预期版本）。
     任一不等 ⇒ `_fail` 并打印两侧值。只拿 ② 与源码树自比是恒等判据，兑不了对齐 ②「不是脚本预期的就停」。
