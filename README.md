@@ -22,7 +22,11 @@ An awesome, easy-to-use desktop UI for [Claude Code](https://github.com/anthropi
 
 Claude Code is already good; BaoCode adds only what it lacks. It works out of the box, with nothing new to learn, and feels the way it always should have.
 
-**Why Claude Code?** Customize any agent core far enough and it ends up shaped like Claude Code: the same tools, the same context handling, the same skills and MCP. Rather than rebuild it the long way round, BaoCode uses it directly and bridges other models at the protocol layer, so one setup works with all of them. It runs the Claude Code you already have, with your settings, your sign-in and your `CLAUDE.md`; where Claude Code isn't installed, BaoCode's built-in agent reads the same settings and runs on a model provider you add.
+**Why Claude Code?** Customize any agent core far enough and it ends up shaped like Claude Code: the same tools, the same context handling, the same skills and MCP.
+
+Rather than rebuild it the long way round, BaoCode uses it directly. Other models are bridged at the protocol layer, so one setup works with all of them.
+
+It runs the Claude Code you already have, with your settings, your sign-in and your `CLAUDE.md`. Where Claude Code isn't installed, BaoCode's built-in agent reads the same settings and runs on a model provider you add.
 
 **One conversation runs the rest.** No orchestration canvas. Through built-in MCP, the main conversation directs other sessions and subagents, across servers too; describe a complex flow once, or write it as a skill to reuse.
 
@@ -43,15 +47,21 @@ No Electron, no DOM reflow. BaoCode is a native app that draws its interface str
 
 ### Claude Code over SSH, on any machine
 
-Attach to any Linux, macOS or Windows host and use the Claude Code installed there, while it reaches straight back to your own machine: the Android phone on your USB-C port, your local Chrome, your ports. The window stays with you; files, Git, search, terminals, language servers and Claude Code run on the host. On Windows, WSL distributions open the same way.
+Attach to any Linux, macOS or Windows host and use the Claude Code installed there. It reaches straight back to your own machine: the Android phone on your USB-C port, your local Chrome, your ports.
+
+The window stays with you; files, Git, search, terminals, language servers and Claude Code run on the host. On Windows, WSL distributions open the same way.
 
 ### 10× faster browser control
 
-With the BaoCode extension (Chrome, Edge, Brave, Arc), agents work in your live, signed-in browser rather than in a loop of blind screenshots: stylus-grade input, React and Vue state, WebSocket tracing, source breakpoints and 1 ms performance profiling. They only see the tabs you share with them, and everything stays on your computer.
+With the BaoCode extension (Chrome, Edge, Brave, Arc), agents work in your live, signed-in browser rather than in a loop of blind screenshots. They get stylus-grade input, React and Vue state, WebSocket tracing, source breakpoints and 1 ms performance profiling.
+
+They only see the tabs you share with them, and everything stays on your computer.
 
 ### Every model, plugged in
 
-DeepSeek, Kimi, ChatGPT, Gemini and the other leading models, and platforms like OpenRouter and Ollama, plug straight in. BaoCode adapts each protocol (Anthropic Messages, OpenAI Chat Completions and Responses, Codex, Gemini) in a local proxy, without touching `~/.claude`, so every one of them performs just as well in Claude Code. Keys stay in the system keychain.
+DeepSeek, Kimi, ChatGPT, Gemini and the other leading models, and platforms like OpenRouter and Ollama, plug straight in.
+
+BaoCode adapts each protocol (Anthropic Messages, OpenAI Chat Completions and Responses, Codex, Gemini) in a local proxy, without touching `~/.claude`, so every one of them performs just as well in Claude Code. Keys stay in the system keychain.
 
 ### Usage and pricing
 
@@ -109,7 +119,9 @@ dart run tool/build_remote_server.dart    # the SSH remote server, for Linux, ma
 
 The full test suite is slow; run the tests for what you changed, for example `flutter test test/update`.
 
-Releases are built and published by CI when a `v*` tag is pushed; versions, signing and where releases go are in [docs/release.md](docs/release.md). More in [docs/](docs): [auto-update](docs/auto-update.md), [SSH remote](docs/ssh-remote.md), [Windows](docs/windows.md), [the phone link](docs/mobile-link.md) (some are in Chinese).
+Releases are built and published by CI when a `v*` tag is pushed; versions, signing and where releases go are in [docs/release.md](docs/release.md).
+
+More in [docs/](docs): [auto-update](docs/auto-update.md), [SSH remote](docs/ssh-remote.md), [Windows](docs/windows.md), [the phone link](docs/mobile-link.md) (some are in Chinese).
 
 ## Repository
 
