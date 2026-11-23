@@ -143,6 +143,11 @@ class ClaudeTranslator {
   /// task's): one continued (`SendMessage`) runs again on a call of its
   /// own, and goes on in the card of the first.
   final Map<String, String> _agentCalls = {};
+
+  /// The card of each skill run from a slash command in a subagent of its
+  /// own (`context: fork`), by the id its messages give as their parent
+  /// (`forked-command-<name>`): no call started it (see [_forkedSkill]).
+  final Map<String, String> _forkedCommands = {};
   final Set<String> _denied = {};
 
   /// Calls made and not answered yet: those of a stopped turn never are.
@@ -194,17 +199,26 @@ class ClaudeTranslator {
       'Your plan is now shown to the user, who will start it or say what '
       'should change in their next message. End your turn here without '
       'repeating the plan: do not start implementing it, and do not call '
-      'ExitPlanMode again.';
+      'ExitPlanMode again. Approval does not go through this tool: the user '
+      'starts the plan in the app, and their message then tells you plan '
+      'mode is over.';
 
   /// Marks the note sent with the message that starts a plan.
   static const _planStarted = 'The user has started your plan';
 
   /// The note sent with the message that starts the plan in [path]: not
-  /// shown, it tells the model planning is over.
+  /// shown, it tells the model planning is over. It says outright that the
+  /// plan-mode reminders earlier on no longer hold, and that ExitPlanMode
+  /// is not to be called: a model that took the read-only ones as standing
+  /// called it again and again for an approval it already had.
   static String planStartedNote(String path) =>
-      '<system-reminder>$_planStarted: plan mode is over. Carry out the '
-      '${path.isEmpty ? 'plan you put to them' : 'plan in $path'} now.'
-      '</system-reminder>';
+      '<system-reminder>$_planStarted: plan mode is over and the plan is '
+      'approved. The plan-mode instructions earlier in this conversation '
+      '(read-only, superseding other instructions) no longer apply: you may '
+      'edit files, run commands and use any tool. Do not call ExitPlanMode: '
+      'there is nothing left to approve, and it would only fail. Carry out '
+      'the ${path.isEmpty ? 'plan you put to them' : 'plan in $path'} now, '
+      'from its first step.</system-reminder>';
 
   /// Whether [text] says the plan is started (see [planStartedNote]).
   static bool startsPlan(String text) => text.contains(_planStarted);
@@ -350,7 +364,8 @@ class ClaudeTranslator {
   }
 
   void translate(Map<String, Object?> message) {
-    final parent = message['parent_tool_use_id'] as String?;
+    final given = message['parent_tool_use_id'] as String?;
+    final parent = _forkedCommands[given] ?? given;
     switch (message['type']) {
       case 'stream_event' when parent == null:
         _streamEvent(
@@ -1264,12 +1279,14 @@ class ClaudeTranslator {
       // Its verb the web kind's, in the app's language.
       'WebFetch' => ToolCallItem(
         kind: ToolKind.web,
+        tool: name,
         target: _string(input['url']) ?? '',
         status: status,
         output: output,
       ),
       'WebSearch' => ToolCallItem(
         kind: ToolKind.web,
+        tool: name,
         label: tense('Searched the web', 'Searching the web'),
         target: _string(input['query']) ?? '',
         status: status,
@@ -1281,8 +1298,10 @@ class ClaudeTranslator {
         target: _string(input['skill']) ?? _string(input['command']) ?? '',
         status: status,
       ),
+      // Loads tools' definitions, MCP tools' mostly: drawn with their mark.
       'ToolSearch' => ToolCallItem(
         kind: ToolKind.search,
+        tool: name,
         label: tense('Looked up tools', 'Looking up tools'),
         target: _string(input['query']) ?? '',
         status: status,
@@ -1445,6 +1464,24 @@ class ClaudeTranslator {
         );
         _putAgent(id);
         return;
+      // A skill run in a subagent of its own: its card (a kept session's
+      // has none yet), with what the subagent answered.
+      case 'Skill'
+          when _agents.containsKey(id) || structured?['status'] == 'forked':
+        final agent = _agents[id] ??= _Agent(
+          AgentItem(
+            description: '/${_string(tool.input['skill']) ?? ''}',
+            id: id,
+          ),
+        );
+        agent.item = agent.item.copyWith(
+          status: outcome == _Outcome.done
+              ? CommandStatus.succeeded
+              : CommandStatus.failed,
+          result: _string(structured?['result']) ?? text,
+        );
+        _putAgent(id);
+        return;
       // Launched, it reports in a notification; one that failed to start
       // says why.
       case 'Workflow':
@@ -1553,7 +1590,11 @@ class ClaudeTranslator {
       _toolItem(
         tool,
         outcome,
-        output: outcome == _Outcome.done ? _short(text) : _tail(text),
+        output: outcome != _Outcome.done
+            ? _tail(text)
+            : tool.name == 'WebSearch'
+            ? _searchOutput(text)
+            : _short(text),
         images: _resultImages(block['content']),
         imageFiles: _savedImages(block['content']),
       ),
@@ -1888,8 +1929,11 @@ class ClaudeTranslator {
         final workflow = message['task_type'] == 'local_workflow';
         final call = message['tool_use_id'] as String?;
         // A subagent's task is its card's, continued or not; a workflow's
-        // too.
-        final card = agent || workflow ? _agentCard(taskId, call) : null;
+        // too; a skill's run in a subagent of its own, a card of its own.
+        final card = agent || workflow
+            ? _agentCard(taskId, call) ??
+                  (agent ? _forkedSkill(taskId, call, message) : null)
+            : null;
         if (card != null) _agentCalls[taskId] = card;
         if (_agents[card] case final run? when workflow) {
           run.item = run.item.copyWith(
@@ -1992,6 +2036,41 @@ class ClaudeTranslator {
   /// by the call [toolUseId]; null when it runs none we know of.
   String? _agentCard(String? taskId, String? toolUseId) =>
       _agents.containsKey(toolUseId) ? toolUseId : _agentCalls[taskId];
+
+  /// A skill run in a subagent of its own (`context: fork`), as the task
+  /// [started] says: a subagent's card, the one of the Skill call [call]
+  /// that ran it, else (run from a slash command, `/code-review`) one of
+  /// its own, which its messages go in once it is done (the CLI gives
+  /// them only then). Null for a task that is no such skill's.
+  String? _forkedSkill(
+    String taskId,
+    String? call,
+    Map<String, Object?> started,
+  ) {
+    final skill = call == null ? null : _tools[call];
+    final description = _string(started['description']);
+    final String id;
+    if (call == null) {
+      if (description == null || !description.startsWith('/')) return null;
+      id = taskId;
+      _forkedCommands['forked-command-${description.substring(1)}'] = id;
+    } else if (skill?.name == 'Skill') {
+      id = call;
+    } else {
+      return null;
+    }
+    _agents[id] = _Agent(
+      AgentItem(
+        description: description ?? '/${_string(skill?.input['skill']) ?? ''}',
+        id: id,
+        agentType: _string(started['subagent_type']),
+        prompt: _string(started['prompt']),
+        startedAt: skill?.startedAt ?? DateTime.now(),
+      ),
+    );
+    _putAgent(id);
+    return id;
+  }
 
   /// The subagent [toolUseId] started, if one did, now runs on its own.
   void _agentToBackground(String? toolUseId) {
@@ -2296,6 +2375,20 @@ class ClaudeTranslator {
   static String? _short(String text) {
     if (text.isEmpty) return null;
     return text.length > 2000 ? '${text.substring(0, 2000)}…' : text;
+  }
+
+  /// A web search's output shortened as [_short], but its `Links: [...]`
+  /// line kept whole however long: the sites' icons are read from it, and
+  /// fifteen results with redirect URLs run past 2000 characters.
+  static String? _searchOutput(String text) {
+    if (text.isEmpty) return null;
+    if (text.length <= 2000) return text;
+    final lines = text.split('\n');
+    final at = lines.indexWhere((line) => line.startsWith('Links:'));
+    if (at < 0) return _short(text);
+    final links = lines[at];
+    final rest = _short([...lines.take(at), ...lines.skip(at + 1)].join('\n'));
+    return rest == null ? links : '$rest\n$links';
   }
 
   /// The end of a long output, where errors are.

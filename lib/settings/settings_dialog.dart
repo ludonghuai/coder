@@ -30,6 +30,7 @@ enum SettingsSection {
   appearance,
   models,
   thincoderModels,
+  builtinCore,
   usage,
   network,
   ssh,
@@ -53,6 +54,7 @@ enum SettingsCategory {
     SettingsSection.appearance,
     SettingsSection.models,
     SettingsSection.thincoderModels,
+    SettingsSection.builtinCore,
     SettingsSection.usage,
     SettingsSection.network,
     SettingsSection.ssh,
@@ -247,6 +249,7 @@ class SettingsDialogState extends State<SettingsDialog> {
     SettingsSection.models =>
       ChannelSetup.channelBuild ? Codicons.person : Codicons.sparkle,
     SettingsSection.thincoderModels => Codicons.serverProcess,
+    SettingsSection.builtinCore => Codicons.chip,
     SettingsSection.usage => SvgIcons.usage,
     SettingsSection.network => Codicons.radioTower,
     SettingsSection.ssh => Codicons.remote,
@@ -281,6 +284,7 @@ class SettingsDialogState extends State<SettingsDialog> {
             ? l10n.channelAccountTitle
             : l10n.settingsSectionModels,
       SettingsSection.thincoderModels => l10n.settingsSectionThincoderModels,
+      SettingsSection.builtinCore => l10n.settingsSectionBuiltinCore,
       SettingsSection.usage => l10n.settingsSectionUsage,
       SettingsSection.network => l10n.settingsSectionNetwork,
       SettingsSection.ssh => l10n.settingsSectionSsh,
@@ -302,6 +306,7 @@ class SettingsDialogState extends State<SettingsDialog> {
   static String keywords(BuildContext context, SettingsSection section) =>
       switch (section) {
         SettingsSection.appearance => context.l10n.settingsAppearanceKeywords,
+        SettingsSection.builtinCore => context.l10n.settingsBuiltinCoreKeywords,
         SettingsSection.usage => context.l10n.ustatKeywords,
         SettingsSection.network => context.l10n.settingsNetworkKeywords,
         SettingsSection.ssh => context.l10n.settingsSshKeywords,

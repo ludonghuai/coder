@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:baocode/chat/widgets/web_step_icons.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -96,11 +99,14 @@ class _SilentCli extends FakeCli {
 }
 
 class FakeCli implements ClaudeCodeTransport {
-  FakeCli({this.answers = const {}});
+  FakeCli({this.answers = const {}, this.refused = const {}});
 
   /// Responses by control request subtype; `initialize` and
   /// `get_context_usage` default to the recorded ones.
   final Map<String, Map<String, Object?>> answers;
+
+  /// Control request subtypes answered with an error.
+  final Set<String> refused;
   final StreamController<Map<String, Object?>> _out =
       StreamController.broadcast();
   final List<Map<String, Object?>> written = [];
@@ -145,6 +151,17 @@ class FakeCli implements ClaudeCodeTransport {
     written.add(message);
     if (message['type'] != 'control_request') return;
     final subtype = (message['request'] as Map)['subtype'] as String;
+    if (refused.contains(subtype)) {
+      push({
+        'type': 'control_response',
+        'response': {
+          'subtype': 'error',
+          'request_id': message['request_id'],
+          'error': 'refused',
+        },
+      });
+      return;
+    }
     final payload =
         answers[subtype] ??
         switch (subtype) {
@@ -268,6 +285,60 @@ List<String> shown(Transcript transcript) => [
 ].where((line) => line.isNotEmpty).toList();
 
 void main() {
+  test("BaoCode's own core for Antigravity's: the session's model, or one "
+      'its roles pick', () async {
+    Future<bool> builtinCore(Map<String, Object?> roles, String model) async {
+      final providers = ModelProviders.memory(
+        providers: [
+          ModelProvider.fromJson({
+            'id': 'ds',
+            'name': 'DeepSeek',
+            'protocol': 'anthropic',
+            'baseUrl': 'https://example.com',
+            'models': [
+              {'id': 'deepseek-v4'},
+            ],
+            'roles': roles,
+          })!,
+          ModelProvider.fromJson({
+            'id': 'ag',
+            'name': 'Antigravity',
+            'protocol': 'antigravity',
+            'models': [
+              {'id': 'gemini-4-neon'},
+            ],
+          })!,
+        ],
+      );
+      final launches = <ClaudeLaunch>[];
+      final kernel = ClaudeCodeKernel(
+        MockKernels.claudeCode,
+        KernelContext(cwd: '/p', settings: {'model': model}),
+        start: (launch) async {
+          launches.add(launch);
+          return FakeCli();
+        },
+        providers: providers,
+        providerEnvironment: (_, _) async => const {},
+      );
+      kernel.send(const KernelTurn(id: 'u1', text: 'hi'));
+      await pumpEventQueue();
+      kernel.dispose();
+      return launches.single.builtinCore;
+    }
+
+    expect(await builtinCore(const {}, '@ds/deepseek-v4'), isFalse);
+    expect(await builtinCore(const {}, '@ag/gemini-4-neon'), isTrue);
+    expect(
+      await builtinCore({'subagent': '@ag/gemini-4-neon'}, '@ds/deepseek-v4'),
+      isTrue,
+    );
+    expect(
+      await builtinCore({'haiku': '@ag/gemini-4-neon'}, '@ds/deepseek-v4'),
+      isTrue,
+    );
+  });
+
   group('Claude Code translator (recorded)', () {
     test('tools, a background command and a subagent', () {
       final transcript = Transcript();
@@ -588,6 +659,61 @@ void main() {
       expect(toolVerb(ToolKind.message), 'Said');
     });
 
+    test("a web search's long result keeps its Links line whole", () {
+      final transcript = Transcript();
+      var seq = 0;
+      final translator = ClaudeTranslator(
+        emit: transcript.apply,
+        nextSeq: () => ++seq,
+      )..turnId = '11111111-1111-4111-8111-111111111111';
+      // Fifteen results with long redirect URLs: the list alone runs past
+      // the 2000 characters an output is cut to.
+      final links = jsonEncode([
+        for (var i = 0; i < 15; i++)
+          {
+            'title': 'Result $i',
+            'url': 'https://site$i.example/go/${'x' * 180}',
+          },
+      ]);
+      final result =
+          'Web search results for query: "q"\n\nLinks: $links\n\n'
+          '${'Summary line.\n' * 200}';
+      translator
+        ..translate({
+          'type': 'assistant',
+          'parent_tool_use_id': null,
+          'message': {
+            'id': 'msg-w1',
+            'role': 'assistant',
+            'content': [
+              {
+                'type': 'tool_use',
+                'id': 'w1',
+                'name': 'WebSearch',
+                'input': {'query': 'q'},
+              },
+            ],
+          },
+        })
+        ..translate({
+          'type': 'user',
+          'parent_tool_use_id': null,
+          'message': {
+            'role': 'user',
+            'content': [
+              {'type': 'tool_result', 'tool_use_id': 'w1', 'content': result},
+            ],
+          },
+        });
+      final item = [
+        for (var i = 0; i < transcript.length; i++) transcript.itemAt(i),
+      ].whereType<ToolCallItem>().single;
+      expect(item.output, contains('Links: $links'));
+      expect(item.output, endsWith(links));
+      expect(item.output!.length, lessThan(result.length));
+      expect(webSearchResultSites(item.output), hasLength(15));
+    });
+
     test('todos written read as a step: the list its text', () {
       final transcript = Transcript();
       var seq = 0;
@@ -857,6 +983,190 @@ void main() {
       start('a2');
       done('a2');
       expect(model('a2'), 'claude-sonnet-5-5');
+    });
+
+    group('a skill run in a subagent of its own (context: fork)', () {
+      Map<String, Object?> started(String task, {String? call}) => {
+        'type': 'system',
+        'subtype': 'task_started',
+        'task_id': task,
+        'tool_use_id': ?call,
+        'description': '/count-lines',
+        'subagent_type': 'general-purpose',
+        'is_backgrounded': false,
+        'task_type': 'local_agent',
+        'prompt': 'Run `wc -l a.py`, then answer with the number.',
+      };
+      Map<String, Object?> ended(String task, {String? call}) => {
+        'type': 'system',
+        'subtype': 'task_notification',
+        'task_id': task,
+        'tool_use_id': ?call,
+        'status': 'completed',
+        'summary': '/count-lines',
+      };
+      Map<String, Object?> said(String? parent, String text) => {
+        'type': 'assistant',
+        'parent_tool_use_id': parent,
+        'message': {
+          'id': 'msg-${parent ?? 'main'}-$text',
+          'role': 'assistant',
+          'content': [
+            {'type': 'text', 'text': text},
+          ],
+        },
+      };
+      AgentItem card(Transcript transcript) =>
+          [for (final (_, item) in transcript.liveItems) item]
+              .whereType<AgentItem>()
+              .single;
+
+      test('called by the model: the Skill call is a subagent\'s card, its '
+          'messages in it as they come', () {
+        final transcript = Transcript();
+        var seq = 0;
+        final translator = ClaudeTranslator(
+          emit: transcript.apply,
+          nextSeq: () => ++seq,
+        )..turnId = '11111111-1111-4111-8111-111111111111';
+        translator.translate({
+          'type': 'assistant',
+          'parent_tool_use_id': null,
+          'message': {
+            'id': 'msg-1',
+            'role': 'assistant',
+            'content': [
+              {
+                'type': 'tool_use',
+                'id': 'toolu_1',
+                'name': 'Skill',
+                'input': {'skill': 'count-lines'},
+              },
+            ],
+          },
+        });
+        translator
+          ..translate(started('a1', call: 'toolu_1'))
+          ..translate(said('toolu_1', 'Counting'));
+        expect(shown(transcript), ['agent: /count-lines']);
+        expect(card(transcript).status, CommandStatus.running);
+        expect(card(transcript).agentType, 'general-purpose');
+        expect(card(transcript).children, hasLength(1));
+
+        translator
+          ..translate(ended('a1', call: 'toolu_1'))
+          ..translate({
+            'type': 'user',
+            'parent_tool_use_id': null,
+            'message': {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'tool_result',
+                  'tool_use_id': 'toolu_1',
+                  'content':
+                      'Skill "count-lines" completed (forked execution).'
+                      '\n\nResult:\n7',
+                },
+              ],
+            },
+            'tool_use_result': {
+              'success': true,
+              'commandName': 'count-lines',
+              'status': 'forked',
+              'agentId': 'a1',
+              'result': '7',
+            },
+          });
+        expect(shown(transcript), ['agent: /count-lines']);
+        expect(card(transcript).status, CommandStatus.succeeded);
+        expect(card(transcript).result, '7');
+      });
+
+      test('run from a slash command: a card from the start, its messages in '
+          'it once done, as the CLI gives them only then', () {
+        final transcript = Transcript();
+        var seq = 0;
+        final translator = ClaudeTranslator(
+          emit: transcript.apply,
+          nextSeq: () => ++seq,
+        )..turnId = '11111111-1111-4111-8111-111111111111';
+        translator.translate(started('a2'));
+        expect(shown(transcript), ['agent: /count-lines']);
+        expect(card(transcript).status, CommandStatus.running);
+        expect(card(transcript).startedAt, isNotNull);
+
+        translator
+          ..translate(ended('a2'))
+          ..translate(said('forked-command-count-lines', 'Counting'))
+          ..translate(said('forked-command-count-lines', '7'))
+          ..translate(said(null, 'a.py has 7 lines.'));
+        expect(shown(transcript), [
+          'agent: /count-lines',
+          'text: a.py has 7 lines.',
+        ]);
+        expect(card(transcript).status, CommandStatus.succeeded);
+        expect(card(transcript).children, hasLength(2));
+      });
+
+      test(
+        'a subagent\'s task no call or slash command started gets no card',
+        () {
+          final transcript = Transcript();
+          var seq = 0;
+          ClaudeTranslator(emit: transcript.apply, nextSeq: () => ++seq)
+            ..turnId = '11111111-1111-4111-8111-111111111111'
+            ..translate({
+              ...started('a3'),
+              'description': 'Watch',
+              'is_backgrounded': true,
+            });
+          expect(shown(transcript), isEmpty);
+        },
+      );
+
+      test('kept: a Skill call run forked shows as a subagent\'s card', () {
+        final transcript = Transcript();
+        var seq = 0;
+        final translator = ClaudeTranslator(
+          emit: transcript.apply,
+          nextSeq: () => ++seq,
+        )..turnId = '11111111-1111-4111-8111-111111111111';
+        translator
+          ..translate({
+            'type': 'assistant',
+            'parent_tool_use_id': null,
+            'message': {
+              'id': 'msg-1',
+              'role': 'assistant',
+              'content': [
+                {
+                  'type': 'tool_use',
+                  'id': 'toolu_2',
+                  'name': 'Skill',
+                  'input': {'skill': 'count-lines'},
+                },
+              ],
+            },
+          })
+          ..translate({
+            'type': 'user',
+            'parent_tool_use_id': null,
+            'message': {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'tool_result',
+                  'tool_use_id': 'toolu_2',
+                  'content': '',
+                },
+              ],
+            },
+            'toolUseResult': {'status': 'forked', 'result': '7'},
+          });
+        expect(shown(transcript), ['agent: /count-lines']);
+        expect(card(transcript).result, '7');
+      });
     });
 
     test('a subagent\'s model reads as people read it', () {
@@ -2461,7 +2771,7 @@ void main() {
       );
       expect(
         ClaudeTranslator.planStartedNote(''),
-        contains('Carry out the plan you put to them now.'),
+        contains('Carry out the plan you put to them now,'),
       );
       kernel.dispose();
     });
@@ -2653,6 +2963,30 @@ void main() {
           const ApprovalAnswer(ApprovalDecision.allowOnce),
         );
       }
+      // In Plan, what the classifier never weighed (auto mode not there for
+      // the account, though the model has it) is approved as in Agent;
+      // what it held back is the user's.
+      kernel.mode.select('plan');
+      ask('r2-plan', 'Bash', command, {
+        'decision_reason_type': 'other',
+        'decision_reason': 'This command requires approval',
+      });
+      await pumpEventQueue();
+      expect(transcript.pendingInteraction, isNull);
+      expect(cli.responses.last, {
+        'behavior': 'allow',
+        'updatedInput': command,
+      });
+      ask('r2-classified', 'Bash', command, {
+        'decision_reason_type': 'classifier',
+      });
+      await pumpEventQueue();
+      expect(transcript.pendingInteraction, isA<ApprovalRequest>());
+      kernel.answer(
+        'r2-classified',
+        const ApprovalAnswer(ApprovalDecision.allowOnce),
+      );
+      kernel.mode.select('agent');
       // The plan is put to the user, not asked about.
       ask('r3', 'ExitPlanMode', {'plan': '1. Do it'});
       await pumpEventQueue();
@@ -2679,6 +3013,46 @@ void main() {
       await pumpEventQueue();
       expect(transcript.pendingInteraction, isNull);
       expect(cli.responses.last['message'], ClaudeTranslator.planPresented);
+      kernel.dispose();
+    });
+
+    test('full access picked with a card up answers what it approves, and '
+        'leaves what it would ask all the same', () async {
+      final cli = FakeCli();
+      final (:kernel, :transcript, events: _) = claude(cli);
+      kernel.permission.select('acceptEdits');
+      kernel.send(const KernelTurn(id: 'u1', text: 'go'));
+      await pumpEventQueue();
+      const command = {'command': 'npm test', 'description': 'Test'};
+      void ask(String id, [Map<String, Object?> why = const {}]) => cli.push({
+        'type': 'control_request',
+        'request_id': id,
+        'request': {
+          'subtype': 'can_use_tool',
+          'tool_name': 'Bash',
+          'input': command,
+          ...why,
+        },
+      });
+      ask('plain', {'decision_reason': 'This command requires approval'});
+      ask('ruled', {
+        'decision_reason_type': 'rule',
+        'matched_ask_rule': {'toolName': 'Bash'},
+      });
+      await pumpEventQueue();
+      expect(cli.responses, isEmpty);
+      expect(transcript.pendingInteraction, isA<ApprovalRequest>());
+
+      kernel.permission.select('bypassPermissions');
+      await pumpEventQueue();
+      expect(cli.responses, [
+        {'behavior': 'allow', 'updatedInput': command},
+      ]);
+      expect(transcript.pendingInteraction?.id, 'ruled');
+      kernel.answer('ruled', const ApprovalAnswer(ApprovalDecision.deny));
+      await pumpEventQueue();
+      expect(cli.responses.last['behavior'], 'deny');
+      expect(transcript.pendingInteraction, isNull);
       kernel.dispose();
     });
 
