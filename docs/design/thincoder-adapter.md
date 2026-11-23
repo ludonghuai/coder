@@ -4944,7 +4944,7 @@ RTM 从 `test/RTM.md` 现有 3 行出发：
 
 三段与估算态的来源原文（本轮实读）：
 
-依据 thincoder/thincoder-core/token-window.mjs「@returns {{basis:"measured"|"estimated", total, history, system, tools, overhead, threshold, window}}」
+依据 thincoder/thincoder-core/token-window.mjs「@returns {{basis:"measured"|"estimated", total, history, system, tools, overhead, fixedFloor, threshold, window}}」
 
 依据 thincoder/thincoder-core/token-window.mjs「history: historyTokens,」
 
