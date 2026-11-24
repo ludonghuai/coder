@@ -431,7 +431,7 @@
 **既有件三问（§8.2 组 1 的两处接缝）**：
 
 - `ChatSession.pendingModel` —— existing: `lib/chat/chat_session.dart:644`（`String? get pendingModel => pendingModelOf(this);`；投影 `lib/chat/session/mode_state.dart:49-51` 经 `DefersModelSwitch`，内核 getter `lib/kernel/agent_kernel.dart:143`）· 名 "pendingModel" · 消费方 `lib/chat/composer/session_model_picker.dart:129`。
-- l10n 键 `modelsSwitchPending` —— existing: `lib/l10n/app_en.arb:8910` / `lib/l10n/app_zh.arb:3352`，生成物 `lib/l10n/app_localizations.dart:20158` 已有。本批未新增键：两笔提交 `54f94769` / `e5661df4` 都未触及 `lib/l10n/**`，故第 3 节的 l10n 行无需改键并集，也不需 `flutter gen-l10n` 重产。
+- l10n 键 `modelsSwitchPending` —— existing: `lib/l10n/app_en.arb` / `lib/l10n/app_zh.arb` 的同名键，生成物 `lib/l10n/app_localizations.dart` 已含（`String modelsSwitchPending(String model);`）。
 
 ### 8.3 边界（不做）
 
