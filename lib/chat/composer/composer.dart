@@ -244,7 +244,8 @@ class ChatComposerState extends State<ChatComposer>
 
   Future<bool> _paste({bool raw = false}) => _pasteOf(this, raw: raw);
 
-  int _nextPastedNumber() => _nextPastedNumberOf(this);
+  int _nextPastedNumber({bool quoted = false}) =>
+      _nextPastedNumberOf(this, quoted: quoted);
 
   @override
   void initState() {
@@ -347,6 +348,8 @@ class ChatComposerState extends State<ChatComposer>
   void _takeDraftFiles() => _takeDraftFilesOf(this);
 
   void _takeDraftCode() => _takeDraftCodeOf(this);
+
+  void _takeDraftQuotes() => _takeDraftQuotesOf(this);
 
   void _takeDraftMessage() => _takeDraftMessageOf(this);
 
@@ -625,7 +628,8 @@ class ChatComposerState extends State<ChatComposer>
 
   double _maxEditorHeight(BuildContext context) => _maxEditorHeightOf(this, context);
 
-  Widget _buildMarkdownEditor(BuildContext context) => _buildMarkdownEditorOf(this, context);
+  Widget _buildMarkdownEditor(BuildContext context) =>
+      _buildMarkdownEditorOf(this, context);
 
   Widget _buildToolbar() => _buildToolbarOf(this);
 }

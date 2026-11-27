@@ -197,6 +197,46 @@ void _takeDraftFilesOf(ChatComposerState state) {
   if (files.isNotEmpty) unawaited(state.insertFiles(files));
 }
 
+/// The text quoted from the conversation put in the draft from outside
+/// (see [ComposerDraft.insertQuote]): tags of it after what is typed. One
+/// asked aside makes the message a `/btw` too, unless it is one already;
+/// the caret after the tags either way, for the question.
+void _takeDraftQuotesOf(ChatComposerState state) {
+  final quotes = state.widget.draft?.takeQuotes() ?? const [];
+  if (quotes.isEmpty) return;
+  var number = state._nextPastedNumber(quoted: true);
+  state._insertTags([
+    for (final quote in quotes)
+      ComposerPastedTextEmbed.of(
+        PastedText(number: number++, text: quote.text, quoted: true),
+      ),
+  ], at: state._controller.length);
+  if (!quotes.any((quote) => quote.aside) || _asksAsideOf(state)) return;
+  final command = ComposerTokenEmbed.fromSuggestion(
+    const Suggestion(
+      kind: SuggestionKind.command,
+      label: ComposerDraft.asideCommand,
+    ),
+  );
+  final inserted = '${command.atom} ';
+  state._controller
+    ..breakUndo()
+    ..replace(
+      0,
+      0,
+      inserted,
+      selection: TextSelection.collapsed(
+        offset: state._controller.length + inserted.length,
+      ),
+    )
+    ..breakUndo();
+}
+
+/// Whether the message is a `/btw` (By the Way), as typed or put in.
+bool _asksAsideOf(ChatComposerState state) =>
+    RegExp('^/${ComposerDraft.asideCommand}(\\s|\$)')
+        .hasMatch(composerPlainText(state._controller.text).trimLeft());
+
 /// The message put back in the draft to be edited (see
 /// [ComposerDraft.restore]): after what is typed, the caret at its end.
 void _takeDraftMessageOf(ChatComposerState state) {
@@ -254,6 +294,7 @@ void _handleDraftChangedOf(ChatComposerState state) {
   final draft = state.widget.draft;
   if (draft != null && draft.pendingFiles.isNotEmpty) state._takeDraftFiles();
   if (draft != null && draft.pendingCode.isNotEmpty) state._takeDraftCode();
+  if (draft != null && draft.pendingQuotes.isNotEmpty) state._takeDraftQuotes();
   if (draft?.pendingMessage != null) state._takeDraftMessage();
   if (draft == null || identical(draft.savedBy, state) || !draft.saved) {
     return;

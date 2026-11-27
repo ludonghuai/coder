@@ -131,14 +131,14 @@ Future<bool> _pasteOf(ChatComposerState state, {bool raw = false}) async {
 }
 
 /// The number for a long paste: one past the highest the text has.
-int _nextPastedNumberOf(ChatComposerState state) {
+int _nextPastedNumberOf(ChatComposerState state, {bool quoted = false}) {
   var highest = 0;
   for (final (:embed, start: _, end: _) in state._controller.embeds) {
     if (embed.type == ComposerPastedTextEmbed.type) {
-      highest = math.max(
-        highest,
-        ComposerPastedTextEmbed.decode(embed.data).number,
-      );
+      final pasted = ComposerPastedTextEmbed.decode(embed.data);
+      if (pasted.quoted == quoted) {
+        highest = math.max(highest, pasted.number);
+      }
     }
   }
   return highest + 1;

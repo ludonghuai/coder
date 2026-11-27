@@ -334,7 +334,12 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
   List<Project> get projects => List.unmodifiable(_projects);
   final List<Project> _projects;
 
-  List<AgentThread> get threads => List.unmodifiable(_threads);
+  /// The agents, but those about to be deleted ([deleteLater]).
+  List<AgentThread> get threads => List.unmodifiable(
+    _deleting.isEmpty
+        ? _threads
+        : _threads.where((t) => !_deleting.contains(t)),
+  );
   final List<AgentThread> _threads = [];
 
   /// The open agent, the one focused where several show; null only while
@@ -1569,6 +1574,7 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
 
   bool isHidden(Project project) =>
       _hiddenProjects.containsKey(project.path) ||
+      _hiding.contains(project.path) ||
       isAppFolder(project.path) ||
       _isUnopenedTemp(project.path);
 
@@ -2002,6 +2008,77 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
     _asides.removeWhere((id, _) => !ids.contains(id));
     _save();
     notifyListeners();
+  }
+
+  // --- Deleting a moment later ----------------------------------------------
+
+  /// How long a deletion waits to be done ([deleteLater],
+  /// [hideProjectLater], [deleteWorkspaceLater]), shown done meanwhile: as
+  /// long as it can be called off.
+  static const deleteDelay = Duration(seconds: 5);
+
+  /// What waits to be done ([_later]).
+  final Set<Timer> _waiting = {};
+
+  /// Does [act] once [deleteDelay] is over. What calls it off is given
+  /// back, [calledOff] then putting things as they were.
+  VoidCallback _later(VoidCallback act, VoidCallback calledOff) {
+    late final Timer timer;
+    timer = Timer(deleteDelay, () {
+      _waiting.remove(timer);
+      act();
+    });
+    _waiting.add(timer);
+    return () {
+      if (!_waiting.remove(timer) || _disposed) return;
+      timer.cancel();
+      calledOff();
+      notifyListeners();
+    };
+  }
+
+  /// The agents to be deleted once [deleteDelay] is over ([deleteLater]).
+  final Set<AgentThread> _deleting = {};
+
+  /// Deletes [threads] (their asides with them) as [deleteAll] does, once
+  /// [deleteDelay] is over; what calls it off is given back. Meanwhile
+  /// nothing of them changes (nor if the app quits first), but they are
+  /// not in [threads], so not on the sidebar nor the phone, nor in a pane.
+  VoidCallback deleteLater(Iterable<AgentThread> threads) {
+    final selected = {...threads, for (final t in threads) ...asidesOf(t)}
+      ..removeWhere((t) => !_threads.contains(t) || _deleting.contains(t));
+    if (selected.isEmpty) return () {};
+    _deleting.addAll(selected);
+    _leaveMany(selected);
+    notifyListeners();
+    return _later(() {
+      _deleting.removeAll(selected);
+      deleteAll(selected.where(_threads.contains));
+    }, () => _deleting.removeAll(selected));
+  }
+
+  /// The projects to be taken off the sidebar once [deleteDelay] is over,
+  /// by path ([hideProjectLater], [deleteWorkspaceLater]): hidden
+  /// meanwhile, nothing kept of it.
+  final Set<String> _hiding = {};
+
+  /// [hideProject] once [deleteDelay] is over; what calls it off is given
+  /// back.
+  VoidCallback hideProjectLater(Project project) =>
+      _hideLater(project.path, () => hideProject(project));
+
+  /// [deleteWorkspace] once [deleteDelay] is over; what calls it off is
+  /// given back.
+  VoidCallback deleteWorkspaceLater(ProjectWorkspace workspace) =>
+      _hideLater(workspace.path, () => deleteWorkspace(workspace));
+
+  VoidCallback _hideLater(String path, VoidCallback act) {
+    if (!_hiding.add(path)) return () {};
+    notifyListeners();
+    return _later(() {
+      _hiding.remove(path);
+      act();
+    }, () => _hiding.remove(path));
   }
 
   /// Archives [project]'s agents (not a new one nothing was sent to): the
@@ -2663,6 +2740,42 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       _drafts[key] = _encodeDraft(draft);
     }
     _saveDrafts();
+  }
+
+  /// As the app quits: the messages queued in each conversation would go
+  /// with the turn the quit stops. Each goes back in its composer instead,
+  /// after what is typed there, to be sent again; kept before this returns.
+  Future<void> keepQueued() async {
+    var kept = false;
+    for (final thread in _threads) {
+      if (!thread.isOpen) continue;
+      final queued = [
+        for (final (_, message) in thread.session.queued)
+          // Typed by the user; not a report another agent sent.
+          if (message.fromAgent == null && message.fromSession == null) message,
+      ];
+      if (queued.isEmpty) continue;
+      final draft = thread.session.draft;
+      final typed = draft.content ?? '';
+      final text = [
+        if (typed.trim().isNotEmpty) typed,
+        for (final message in queued) message.text,
+      ].join('\n\n');
+      draft
+        ..content = text
+        ..selection = TextSelection.collapsed(offset: text.length)
+        ..images = [
+          ...draft.images,
+          for (final message in queued) ...message.images,
+        ];
+      _draftChanged(thread);
+      kept = true;
+    }
+    if (!kept) return;
+    _draftTimer?.cancel();
+    await _draftStore?.write({..._drafts}).catchError((Object error) {
+      debugPrint('Workspace drafts not kept: $error');
+    });
   }
 
   void _forgetDraft(String id) {
@@ -3344,9 +3457,9 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
   /// What [_chatView] was last saved as.
   String? _chatViewSaved;
 
-  /// The agents shown side by side, the grid's cells, the one focused and
-  /// where the lines are; an agent by its session's id, a new one by its
-  /// folder. Each pane's other tabs too, by id: those under it ([ChatGrid.
+  /// The agents shown side by side, the grid's layout (see [ChatGrid.
+  /// toJson]), the one focused and where the lines are; an agent by its
+  /// session's id, a new one by its folder. Each pane's other tabs too, by id: those under it ([ChatGrid.
   /// under]'s order) and all its tabs in their order.
   Map<String, Object?>? get _chatView {
     if (_grid.isEmpty) return null;
@@ -3359,16 +3472,13 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       'panes': [
         for (final thread in panes) thread.id ?? {'new': thread.project.path},
       ],
-      'cells': [for (final pane in _grid.cells) panes.indexOf(pane)],
+      ..._grid.toJson(panes.indexOf),
       if (panes.any((pane) => _grid.under(pane).isNotEmpty)) ...{
         'under': ids(_grid.under),
         'tabs': ids(_grid.tabs),
       },
       if (focused != null && panes.contains(focused))
         'focused': panes.indexOf(focused),
-      'columnRatios': _grid.columnRatios,
-      'rowRatios': _grid.rowRatios,
-      'columnsFirst': _grid.columnsFirst,
     };
   }
 
@@ -3383,10 +3493,7 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       final List<Object?> panes => panes,
       _ => const <Object?>[],
     };
-    final cells = ChatGrid<int>();
-    if (kept['cells'] case final List<Object?> kept) {
-      cells.restore(kept.whereType<int>().toList());
-    }
+    final cells = ChatGrid.fromJson(kept) ?? ChatGrid<int>();
     final shown = <int, AgentThread>{};
     for (final pane in cells.panes) {
       final thread = switch (panes.elementAtOrNull(pane)) {
@@ -3419,7 +3526,7 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       if (!shown.containsKey(pane)) cells.remove(pane);
     }
     if (cells.isEmpty) return;
-    _grid.restore([for (final cell in cells.cells) shown[cell]!]);
+    _grid.adopt(cells, (pane) => shown[pane]!);
     // Each pane's other tabs, those whose agent is gone left out.
     List<AgentThread> keptTabs(String key, int pane) => [
       if (kept[key] case final List<Object?> lists)
@@ -3439,33 +3546,11 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
         keptTabs('under', pane),
       );
     }
-    if (kept['columnsFirst'] case final bool columnsFirst) {
-      _grid.columnsFirst = columnsFirst;
-    }
-    if (_keptRatios(kept, 'columnRatio') case final ratios?) {
-      _grid.columnRatios = ratios;
-    }
-    if (_keptRatios(kept, 'rowRatio') case final ratios?) {
-      _grid.rowRatios = ratios;
-    }
     final focused = switch (kept['focused']) {
       final int pane => shown[pane],
       _ => null,
     };
-    _focus(focused ?? _grid.at(0)!);
-  }
-
-  /// A line's ratios as [_chatView] kept them under [name]`s`, one for each
-  /// of its parts; an earlier run's one ratio under [name], for both.
-  static List<double>? _keptRatios(Map<Object?, Object?> kept, String name) {
-    bool valid(Object? ratio) => ratio is num && ratio > 0 && ratio < 1;
-    if (kept['${name}s'] case [final a, final b] when valid(a) && valid(b)) {
-      return [(a as num).toDouble(), (b as num).toDouble()];
-    }
-    if (kept[name] case final num ratio when valid(ratio)) {
-      return [ratio.toDouble(), ratio.toDouble()];
-    }
-    return null;
+    _focus(focused ?? _grid.topLeft!);
   }
 
   /// A line between the panes moved: kept where it is now.
@@ -4315,6 +4400,7 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       final candidates = [
         for (final thread in _threads)
           if (!thread.archived &&
+              !_deleting.contains(thread) &&
               _projects.contains(thread.project) &&
               !isAppFolder(thread.project.path))
             thread,
@@ -4356,6 +4442,7 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       for (final thread in _threads)
         if (!thread.archived &&
             !identical(thread, gone) &&
+            !_deleting.contains(thread) &&
             _projects.contains(thread.project) &&
             !isAppFolder(thread.project.path))
           thread,
@@ -4374,6 +4461,10 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
   @override
   void dispose() {
     _disposed = true;
+    // Not done, then: nothing of them changed (see [_later]).
+    for (final timer in _waiting) {
+      timer.cancel();
+    }
     if (resumes.resume == _resumeAfterReset) resumes.resume = null;
     icons.removeListener(notifyListeners);
     for (final MapEntry(key: path, value: listener) in _unreached.entries) {
