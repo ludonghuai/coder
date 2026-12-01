@@ -149,6 +149,9 @@ abstract final class ClaudeSdkTools {
 
   static void unregister(String name) => HostTools.unregister(name);
 
+  /// Has calls of [tool] show as its own, offered or not.
+  static void show(ClaudeSdkTool tool) => HostTools.show(tool);
+
   /// Has the server tell the agent [text] for [feature]; null takes it
   /// back.
   static void instruct(String feature, String? text) =>
@@ -160,7 +163,7 @@ abstract final class ClaudeSdkTools {
       HostTools.instructFor(feature, text);
 
   /// The tool an agent calls [name] (`mcp__baocode__<name>`), if one of
-  /// this server's.
+  /// this server's: offered, else shown.
   static ClaudeSdkTool? called(String name) => HostTools.called(name);
 
   /// The servers to launch an agent working in [cwd] with: this one, if it

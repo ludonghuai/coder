@@ -155,6 +155,7 @@ void _submitOf(ChatComposerState state) {
   if (state._showsStop) return;
   final message = state._buildMessage();
   if (message.text.isEmpty && message.images.isEmpty) return;
+  state._cancelPolish();
   if (state.widget.onIntercept case final intercept? when intercept(message)) {
     state._pool = {};
     state._controller.clear();
@@ -183,6 +184,7 @@ void _submitOf(ChatComposerState state) {
 }
 
 void _clearOf(ChatComposerState state) {
+  state._cancelPolish();
   state._pool = {};
   state._controller.clear();
   state._leaveHistory();

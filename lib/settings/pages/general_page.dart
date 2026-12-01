@@ -5,8 +5,14 @@ import 'package:flutter/material.dart';
 
 import '../../bash_exe/bao_bash.dart';
 import '../../bash_exe/bao_bash_view.dart';
+import '../../ide/explorer_compact_folders.dart';
 import '../../ide/explorer_excludes.dart';
+import '../../ide/git/commit_message.dart' show CommitMessagePromptSetting;
+import '../../ide/git/git_repository.dart' show GitAutoFetchSetting;
+import '../../ide/terminal/terminal_clipboard.dart'
+    show TerminalCopyOnSelection;
 import '../../ide/ide_button.dart';
+import '../../ide/ide_input.dart';
 import '../../ide/ide_menu.dart';
 import '../../ide/ide_notifications.dart' show IdeSeverity;
 import '../../kernel/claude_code/claude_core_setting.dart';
@@ -19,6 +25,7 @@ import '../../chat/rewind_files_setting.dart';
 import '../../chat/widgets/turn_footer.dart' show LiveTurnStatsSetting;
 import '../../kernel/queued_messages.dart';
 import '../../kernel/thincoder/thincoder_locator.dart';
+import '../../keybindings/chat_keybindings.dart' show ComposerSendShortcut;
 import '../../l10n/l10n.dart';
 import '../../platform/app_platform.dart';
 import '../../platform/context_menu.dart';
@@ -40,7 +47,8 @@ import 'settings_widgets.dart';
 /// agents write credit (`chat.commitAttribution` in settings.json), when a
 /// message sent while the agent works is taken up (`chat.queuedMessages`),
 /// whether the next prompt is suggested after each turn
-/// (`chat.promptSuggestions`), whether the composer has its Polish button
+/// (`chat.promptSuggestions`), how the composer sends messages
+/// (`chat.composer.sendShortcut`), whether the composer has its Polish button
 /// (`chat.composer.polish`), whether the turn under way shows its time,
 /// speed and tokens (`chat.liveTurnStats`), the Claude Code to run
 /// (`claudeCode.path`), BaoCode Bash on Windows, the thincoder to run
@@ -225,6 +233,53 @@ class GeneralSettingsPage extends StatelessWidget {
     );
   }
 
+  static const _autoFetchChoices = [
+    Duration.zero,
+    Duration(minutes: 1),
+    GitAutoFetchSetting.defaultInterval,
+    Duration(minutes: 5),
+    Duration(minutes: 10),
+  ];
+
+  static String _autoFetchLabel(BuildContext context, Duration interval) {
+    final l10n = context.l10n;
+    if (interval <= Duration.zero) return l10n.gitAutoFetchOff;
+    if (interval.inSeconds % 60 == 0) {
+      return l10n.gitAutoFetchMinutes(interval.inMinutes);
+    }
+    return l10n.gitAutoFetchSeconds(interval.inSeconds);
+  }
+
+  Widget _gitAutoFetchRow(BuildContext context) {
+    final l10n = context.l10n;
+    final current = GitAutoFetchSetting.parse(
+      settings?[GitAutoFetchSetting.settingKey],
+    );
+    final shown = _autoFetchLabel(context, current);
+    return SettingsRow(
+      label: l10n.gitAutoFetchSetting,
+      description: l10n.gitAutoFetchSettingDescription,
+      trailing: SettingsDropdown(
+        current: shown,
+        semanticLabel: l10n.generalSettingsWindowLabel(
+          l10n.gitAutoFetchSetting,
+          shown,
+        ),
+        entries: () => [
+          for (final choice in _autoFetchChoices)
+            IdeMenuAction(
+              _autoFetchLabel(context, choice),
+              checked: choice == current,
+              onSelected: () => _write(
+                GitAutoFetchSetting.settingKey,
+                GitAutoFetchSetting.setting(choice),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   void _write(String key, Object? value) {
     final settings = this.settings;
     if (settings == null) return;
@@ -283,7 +338,11 @@ class GeneralSettingsPage extends StatelessWidget {
     final l10n = context.l10n;
     final settings = this.settings;
     return ListenableBuilder(
-      listenable: settings ?? Listenable.merge(const []),
+      listenable: Listenable.merge([
+        ?settings,
+        TerminalCopyOnSelection.on,
+        ExplorerCompactFolders.on,
+      ]),
       builder: (context, _) {
         final current = CommitAttribution.parse(
           settings?[CommitAttribution.settingKey],
@@ -379,6 +438,32 @@ class GeneralSettingsPage extends StatelessWidget {
                     RewindFilesSetting.keep.name:
                         l10n.generalSettingsRewindKeep,
                   },
+                ),
+                SettingsRow(
+                  label: l10n.generalSettingsComposerSendShortcut,
+                  description:
+                      l10n.generalSettingsComposerSendShortcutDescription,
+                  trailing: SettingsSegmented<ComposerSendShortcut>(
+                    value: ComposerSendShortcut.fromSetting(
+                      settings?[ComposerSendShortcut.settingKey],
+                    ),
+                    options: [
+                      (
+                        value: ComposerSendShortcut.enter,
+                        label: l10n.generalSettingsComposerSendEnter,
+                      ),
+                      (
+                        value: ComposerSendShortcut.ctrlEnter,
+                        label: AppPlatform.isMacOS
+                            ? l10n.generalSettingsComposerSendCmdEnter
+                            : l10n.generalSettingsComposerSendCtrlEnter,
+                      ),
+                    ],
+                    onChanged: (value) => _write(
+                      ComposerSendShortcut.settingKey,
+                      value == ComposerSendShortcut.enter ? null : value.name,
+                    ),
+                  ),
                 ),
                 SettingsSwitchRow(
                   label: l10n.generalSettingsPromptSuggestions,
@@ -515,6 +600,50 @@ class GeneralSettingsPage extends StatelessWidget {
                           excludePatterns(value),
                         ),
                       ),
+                    ),
+                    SettingsSwitchRow(
+                      label: l10n.explorerCompactFoldersSetting,
+                      description:
+                          l10n.explorerCompactFoldersSettingDescription,
+                      value: ExplorerCompactFolders.on.value,
+                      onChanged: (on) {
+                        ExplorerCompactFolders.on.value = on;
+                        if (settings != null) {
+                          _write(
+                            ExplorerCompactFolders.settingKey,
+                            ExplorerCompactFolders.setting(on),
+                          );
+                        } else {
+                          ExplorerCompactFolders.set(on);
+                        }
+                      },
+                    ),
+                    _gitAutoFetchRow(context),
+                    _GitCommitMessagePromptSetting(
+                      value: CommitMessagePromptSetting.parse(
+                        settings?[CommitMessagePromptSetting.settingKey],
+                      ),
+                      onSubmitted: (value) => _write(
+                        CommitMessagePromptSetting.settingKey,
+                        CommitMessagePromptSetting.setting(value),
+                      ),
+                    ),
+                    SettingsSwitchRow(
+                      label: l10n.terminalCopyOnSelectionSetting,
+                      description:
+                          l10n.terminalCopyOnSelectionSettingDescription,
+                      value: TerminalCopyOnSelection.on.value,
+                      onChanged: (on) {
+                        TerminalCopyOnSelection.on.value = on;
+                        if (settings != null) {
+                          _write(
+                            TerminalCopyOnSelection.settingKey,
+                            TerminalCopyOnSelection.setting(on),
+                          );
+                        } else {
+                          TerminalCopyOnSelection.set(on);
+                        }
+                      },
                     ),
                   ],
                 ),
@@ -876,4 +1005,128 @@ class _ThincoderPathSettingState extends State<_ThincoderPathSetting> {
       onSubmitted: widget.onChanged,
     ),
   );
+}
+
+/// Custom rules for Generate Commit Message (`git.commitMessagePrompt`):
+/// multiline input saved on blur or dispose, with a Reset button while set.
+class _GitCommitMessagePromptSetting extends StatefulWidget {
+  const _GitCommitMessagePromptSetting({
+    required this.value,
+    required this.onSubmitted,
+  });
+
+  final String value;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  State<_GitCommitMessagePromptSetting> createState() =>
+      _GitCommitMessagePromptSettingState();
+}
+
+class _GitCommitMessagePromptSettingState
+    extends State<_GitCommitMessagePromptSetting> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  final FocusNode _focus = FocusNode();
+  late String _committed = widget.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_focusChanged);
+  }
+
+  @override
+  void didUpdateWidget(_GitCommitMessagePromptSetting old) {
+    super.didUpdateWidget(old);
+    if (widget.value != old.value && !_focus.hasFocus) {
+      _controller.text = widget.value;
+      _committed = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_focusChanged);
+    final text = _controller.text;
+    if (text != _committed) {
+      final submit = widget.onSubmitted;
+      scheduleMicrotask(() => submit(text));
+    }
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _focusChanged() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    final text = _controller.text;
+    if (text == _committed) return;
+    _committed = text;
+    widget.onSubmitted(text);
+  }
+
+  void _reset() {
+    _controller.clear();
+    _committed = '';
+    widget.onSubmitted('');
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final hasText = _controller.text.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.gitCommitMessagePromptSetting,
+                      style: SettingsText.label,
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      l10n.gitCommitMessagePromptSettingDescription,
+                      style: SettingsText.description,
+                    ),
+                  ],
+                ),
+              ),
+              if (hasText) ...[
+                const SizedBox(width: 12),
+                IdeButton(
+                  label: l10n.gitCommitMessagePromptReset,
+                  secondary: true,
+                  onPressed: _reset,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          IdeInputBox(
+            controller: _controller,
+            focusNode: _focus,
+            placeholder: l10n.gitCommitMessagePromptPlaceholder,
+            semanticsLabel: l10n.gitCommitMessagePromptSetting,
+            minLines: 4,
+            maxLines: 10,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -23,6 +23,9 @@ void _initStateOf(ChatComposerState state) {
 }
 
 void _didUpdateWidgetOf(ChatComposerState state, ChatComposer oldWidget) {
+  if (!identical(oldWidget.session, state.widget.session)) {
+    state._stopPolish();
+  }
   if (!identical(oldWidget.draft, state.widget.draft)) {
     oldWidget.draft?.removeListener(state._handleDraftChanged);
     state.widget.draft?.addListener(state._handleDraftChanged);
@@ -36,6 +39,7 @@ void _handleSettingsChangedOf(ChatComposerState state) {
 }
 
 void _disposeOf(ChatComposerState state) {
+  state._stopPolish();
   state.widget.draft?.removeListener(state._handleDraftChanged);
   ComposerPolishSetting.changes?.removeListener(state._handleSettingsChanged);
   EditorContextSetting.changes?.removeListener(state._handleSettingsChanged);
@@ -114,8 +118,13 @@ Widget buildOf(ChatComposerState state, BuildContext context) {
     // Above the composer at the trigger character; below it when there
     // is no room above.
     placement: (side: FloatingSide.top, align: FloatingAlign.start),
-    anchorRect: (box) =>
-        Rect.fromLTWH(box.left + state._menuX, box.top, 1, box.height),
+    anchorRect: (box) {
+      final x = state._menuX.clamp(
+        0.0,
+        math.max(0.0, box.width - state._menuWidth),
+      );
+      return Rect.fromLTWH(box.left + x, box.top, 1, box.height);
+    },
     // Clicks in the menu are not outside the editor.
     tapRegionGroupId: state._focusNode,
     outerTapRegionGroupId: state.widget.tapRegionGroupId,
@@ -170,6 +179,7 @@ List<Object?> _buildInputsOf(ChatComposerState state) {
   final model = session.models;
   return [
     session,
+    state._localPluginProject(session),
     state.widget.onSubmit == null,
     state.widget.tapRegionGroupId,
     state.widget.contextPanelOpen,
@@ -335,11 +345,8 @@ Widget _buildMarkdownEditorOf(ChatComposerState state, BuildContext context) {
       }.replaceAll(RegExp(r'[\x00-\x1f]+'), ' '),
       onKey: state._handleKey,
       onPaste: state._paste,
-      onPasteCopy: (markdown) => renumberPastes(
-        markdown,
-        from: state._nextPastedNumber(),
-        quotesFrom: state._nextPastedNumber(quoted: true),
-      ),
+      onCopy: state._encodeCopy,
+      onPasteCopy: state._pasteCopy,
       style: MarkdownEditorStyle(
         text: base,
         selection: AppColors.textSelection,
@@ -350,4 +357,10 @@ Widget _buildMarkdownEditorOf(ChatComposerState state, BuildContext context) {
       ),
     ),
   );
+}
+
+String? _localPluginProjectOf(ChatComposerState state, ChatSession session) {
+  final cwd = session.kernelContext.cwd;
+  if (cwd != null && RemoteLocation.isRemote(cwd)) return null;
+  return session.root;
 }

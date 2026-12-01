@@ -11,9 +11,13 @@ import 'package:bao_markdown/bao_markdown.dart';
 import '../../browser/btest/btest_status_switches.dart';
 import '../session/mode_state.dart' show btestModeId;
 import '../../kernel/agent_kernel.dart';
+import '../../kernel/claude_code/claude_haiku.dart' show ClaudeHaikuCancelled;
 import '../../kernel/kernel_types.dart';
 import '../../keybindings/chat_keybindings.dart';
+import '../../keybindings/key_chord.dart';
+import '../../keybindings/keybinding_service.dart';
 import '../../l10n/l10n.dart';
+import '../../remote/remote_location.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/workbench_theme.dart' show WorkbenchColors, themeColors;
 import '../chat_keys.dart';
@@ -27,6 +31,7 @@ import '../floating/floating_placement.dart';
 import '../floating/floating_registry.dart';
 import '../../diagnostics/input_lag.dart';
 import '../../workspace/window_controls.dart';
+import '../panels/plugin_slot_bar.dart';
 import '../widgets/context_meter.dart';
 import '../widgets/hover_builder.dart';
 import 'composer_caret.dart';
@@ -187,8 +192,11 @@ class ChatComposerState extends State<ChatComposer>
 
   bool _hasContent = false;
 
-  /// Polish asked, its answer awaited (see [_polish]).
-  bool _polishing = false;
+  /// Polish asked, its answer awaited (see [_polish]); completing it stops
+  /// the request.
+  Completer<void>? _polishCancel;
+
+  bool get _polishing => _polishCancel != null;
 
   /// The file open in the editor when taken off this draft (see
   /// [EditorContextChip]): the next message carries none of it until the
@@ -211,6 +219,9 @@ class ChatComposerState extends State<ChatComposer>
   /// The conversations the open @ offers, as they were when it was typed.
   List<Suggestion> _sessions = const [];
 
+  /// Swarm members the open @ offers, ahead of files, as they were when typed.
+  List<Suggestion> _members = const [];
+
   /// The stashes the open @ offers, after the files, as they were when it
   /// was typed.
   List<Suggestion> _stashes = const [];
@@ -232,11 +243,19 @@ class ChatComposerState extends State<ChatComposer>
   // (composer_view.dart) and the message (composer_message.dart). The
   // fields stay here, with a one-line delegate for each member.
 
+  List<SuggestionMatch> _rankMembers(String query) =>
+      _rankMembersOf(this, query);
+
   /// Whether the menu lists a mention's files and conversations or the
   /// commands: kept as it closes, for it to fade out as it was.
   SuggestionKind _menuKind = SuggestionKind.command;
   int _highlighted = 0;
   double _menuX = 0;
+  double _menuWidth = SuggestionMenu.minWidth;
+  List<SuggestionMatch>? _measuredMenuMatches;
+  String? _measuredMenuTitle;
+  double? _measuredMenuMaxWidth;
+  TextScaler? _measuredMenuScaler;
 
   Map<int, ImageAttachment> _initialPool() => _initialPoolOf(this);
 
@@ -246,6 +265,12 @@ class ChatComposerState extends State<ChatComposer>
 
   int _nextPastedNumber({bool quoted = false}) =>
       _nextPastedNumberOf(this, quoted: quoted);
+
+  String? get _localRoot => _localRootOf(this);
+
+  String _encodeCopy(String markdown) => _encodeCopyOf(this, markdown);
+
+  String _pasteCopy(String markdown) => _pasteCopyOf(this, markdown);
 
   @override
   void initState() {
@@ -398,7 +423,14 @@ class ChatComposerState extends State<ChatComposer>
 
   void _accept(int index) => _acceptOf(this, index);
 
+  bool _expandFolder(int index) => _expandFolderOf(this, index);
+
   // --- Keyboard ------------------------------------------------------------
+
+  /// True while dispatching an unmodified Tab key event, so
+  /// [ChatCommandIds.acceptSelectedSuggestion] drills into a highlighted
+  /// folder instead of closing the menu.
+  bool _acceptingByTab = false;
 
   KeyEventResult _handleKey(KeyEvent event) => _handleKeyOf(this, event);
 
@@ -495,6 +527,21 @@ class ChatComposerState extends State<ChatComposer>
   /// The text as the model is given it to polish (see [composerPolishText]).
   ComposerPolishText _polishText() => composerPolishText(_controller.text);
 
+  /// Stops an in-flight polish request without scheduling a rebuild.
+  void _stopPolish() {
+    final cancel = _polishCancel;
+    if (cancel == null) return;
+    _polishCancel = null;
+    if (!cancel.isCompleted) cancel.complete();
+  }
+
+  /// Stops an in-flight polish request at once so a new one may start.
+  void _cancelPolish() {
+    if (!_polishing) return;
+    _stopPolish();
+    if (mounted) setState(() {});
+  }
+
   /// Has the auxiliary model polish the text into a clearer, more specific
   /// prompt (Enhance prompt), its tags, images, code and links kept as they
   /// are, the agent's last turn told to know what it answers; put in its place as one change (⌘Z takes it back), unless the
@@ -506,7 +553,9 @@ class ChatComposerState extends State<ChatComposer>
     final before = _controller.text;
     final notifications = IdeNotificationsScope.maybeOf(context);
     final l10n = context.l10n;
-    setState(() => _polishing = true);
+    final cancel = Completer<void>();
+    bool current() => identical(_polishCancel, cancel);
+    setState(() => _polishCancel = cancel);
     try {
       final String polished;
       try {
@@ -515,15 +564,20 @@ class ChatComposerState extends State<ChatComposer>
           reply: widget.session.lastTurnReply,
           model: widget.session.selected(KernelChoiceKind.model),
           location: widget.session.kernelContext.cwd,
+          cancel: cancel.future,
         );
+      } on ClaudeHaikuCancelled {
+        return;
       } on ComposerPolishException catch (error) {
-        notifications?.notify(
-          IdeSeverity.error,
-          l10n.composerPolishFailed(error.message ?? l10n.stashAiNoAnswer),
-        );
+        if (current()) {
+          notifications?.notify(
+            IdeSeverity.error,
+            l10n.composerPolishFailed(error.message ?? l10n.stashAiNoAnswer),
+          );
+        }
         return;
       }
-      if (!mounted || _controller.text != before) return;
+      if (!mounted || !current() || _controller.text != before) return;
       // One change of its own to undo: not merged with what was typed just
       // before it, nor with what is typed next.
       _controller
@@ -537,7 +591,10 @@ class ChatComposerState extends State<ChatComposer>
         ..breakUndo();
       _focusNode.requestFocus();
     } finally {
-      if (mounted) setState(() => _polishing = false);
+      if (current()) {
+        _polishCancel = null;
+        if (mounted) setState(() {});
+      }
     }
   }
 
@@ -576,6 +633,12 @@ class ChatComposerState extends State<ChatComposer>
   List<Object?> _buildInputs() => _buildInputsOf(this);
 
   Widget _buildBox({required bool focused}) => _buildBoxOf(this, focused: focused);
+
+  double _resolveMenuWidth(
+    BuildContext context, {
+    required String title,
+    required double maxWidth,
+  }) => _resolveMenuWidthOf(this, context, title: title, maxWidth: maxWidth);
 
   Widget _buildMenu(BuildContext context) => _buildMenuOf(this, context);
 
@@ -631,11 +694,15 @@ class ChatComposerState extends State<ChatComposer>
   Widget _buildMarkdownEditor(BuildContext context) =>
       _buildMarkdownEditorOf(this, context);
 
+  String? _localPluginProject(ChatSession session) =>
+      _localPluginProjectOf(this, session);
+
   Widget _buildToolbar() => _buildToolbarOf(this);
 }
 
 /// Polish, Enhance prompt as it says (see [ChatComposerState._polish]): a
-/// sparkle, spinning while the model answers; faint with no words to polish.
+/// sparkle, turning into a clickable stop spinner while the model answers;
+/// faint with no words to polish.
 class _PolishButton extends StatelessWidget {
   const _PolishButton({
     required this.busy,
@@ -651,14 +718,9 @@ class _PolishButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = themeColors;
-    final active = enabled && !busy;
-    final icon = Icon(
-      busy ? Codicons.loading : Codicons.sparkle,
-      size: 14,
-      color: enabled ? colors['icon.foreground'] : AppColors.textFaint,
-    );
+    final active = busy || enabled;
     return IdeHover(
-      message: busy ? l10n.composerPolishing : l10n.composerPolishHint,
+      message: busy ? l10n.composerCancelPolish : l10n.composerPolishHint,
       child: HoverBuilder(
         cursor: active ? SystemMouseCursors.click : SystemMouseCursors.basic,
         builder: (context, hovered) => GestureDetector(
@@ -676,7 +738,20 @@ class _PolishButton extends StatelessWidget {
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(5),
             ),
-            child: busy ? IdeSpinning(icon) : icon,
+            child: busy
+                ? IdeStopSpinner(
+                    size: 16,
+                    color: hovered
+                        ? AppColors.textPrimary
+                        : colors['icon.foreground'],
+                  )
+                : Icon(
+                    Codicons.sparkle,
+                    size: 14,
+                    color: enabled
+                        ? colors['icon.foreground']
+                        : AppColors.textFaint,
+                  ),
           ),
         ),
       ),
@@ -706,18 +781,22 @@ class _SendButton extends StatelessWidget {
     final foreground = colors['button.foreground'];
     // With the keys that do the same, as the keybindings have them.
     const input = {ChatContextKeys.inChatInput: true};
-    return IdeHover(
-      message: streaming
-          ? ChatKeys.titleWithKey(
-              context.l10n.composerStop,
-              ChatCommandIds.cancel,
-              {...input, ChatContextKeys.requestInProgress: true},
-            )
-          : ChatKeys.titleWithKey(
-              context.l10n.cmdChatSubmit,
-              ChatCommandIds.submit,
-              input,
-            ),
+    return ListenableBuilder(
+      listenable: KeybindingService.instance,
+      builder: (context, child) => IdeHover(
+        message: streaming
+            ? ChatKeys.titleWithKey(
+                context.l10n.composerStop,
+                ChatCommandIds.cancel,
+                {...input, ChatContextKeys.requestInProgress: true},
+              )
+            : ChatKeys.titleWithKey(
+                context.l10n.cmdChatSubmit,
+                ChatCommandIds.submit,
+                input,
+              ),
+        child: child!,
+      ),
       child: HoverBuilder(
         cursor: active ? SystemMouseCursors.click : SystemMouseCursors.basic,
         builder: (context, hovered) => GestureDetector(

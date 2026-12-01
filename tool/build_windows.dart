@@ -82,6 +82,8 @@ const _required = [
   // installer's keys point the browsers to (windows/BrowserBridge).
   'baocode-browser-host.exe',
   'dev.baocode.browser.json',
+  // The headless virtual display helper & service (packages/bao_screen/windows).
+  'baocode-vdd-helper.exe',
   // What writes down a fast fail (windows/wer), which the app registers.
   'baocode_wer.dll',
   // The VC++ runtime, carried rather than taken from System32, which may
@@ -129,7 +131,7 @@ const _openSshFiles = [
 const _nodeVersion = 'v24.11.1';
 const _nodeSha256 =
     '5355ae6d7c49eddcfde7d34ac3486820600a831bf81dc3bdca5c8db6a9bb0e76';
-const _thincoderVersion = '0.12.83';
+const _thincoderVersion = '0.12.84';
 
 /// What of the thincoder source tree the runtime carries, and what has to be
 /// in the bundle once it is put there.

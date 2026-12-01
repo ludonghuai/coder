@@ -37,6 +37,13 @@ abstract final class HostTools {
 
   static void unregister(String name) => _tools.remove(name);
 
+  /// The tools whose calls show as theirs though not offered now (or ever,
+  /// here): an image model turned off, the pictures made stay pictures.
+  static final Map<String, HostTool> _shown = {};
+
+  /// Has calls of [tool] show as its own, offered or not.
+  static void show(HostTool tool) => _shown[tool.name] = tool;
+
   /// The tools in [group], in the order they were registered: what a
   /// server exposing that group alone gives.
   static List<HostTool> byGroup(String group) => [
@@ -100,12 +107,12 @@ abstract final class HostTools {
   static bool asksUser(String cwd) => gate?.asksUser(cwd) ?? true;
 
   /// The tool an agent calls [name] (`mcp__baocode__<name>`), if one of
-  /// this server's.
+  /// this server's: offered, else [show]n.
   static HostTool? called(String name) {
     const prefix = 'mcp__${server}__';
-    return name.startsWith(prefix)
-        ? _tools[name.substring(prefix.length)]
-        : null;
+    if (!name.startsWith(prefix)) return null;
+    final tool = name.substring(prefix.length);
+    return _tools[tool] ?? _shown[tool];
   }
 
   /// The tool an ACP agent names [name] (`baocode_<name>`), if one of this

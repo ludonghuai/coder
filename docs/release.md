@@ -487,7 +487,7 @@ macOS 是 `macos/BrowserBridge/host.c`，Xcode 编进 `Contents/MacOS`，应用�
 
 Windows 是 `windows/BrowserBridge/host.cpp`，`flutter build windows` 时编成 `baocode-browser-host.exe`，和 manifest `dev.baocode.browser.json` 一起放在 `baocode.exe` 旁边；安装包在 Chrome、Edge、Chromium 的注册表键里指向这个 manifest，卸载时删掉（Brave、Vivaldi 等读 Chrome 的键）。
 
-Windows 上 Dart 没有 Unix socket，应用改为监听 127.0.0.1 的随机端口，端口和每次启动新生成的 token 写在临时目录的 `baocode-browser.port`，host 握手时必须带上 token，否则应用直接断开。
+Windows 上 Dart 没有 Unix socket，应用改为监听 127.0.0.1 的随机端口，端口和每次启动新生成的 token 写在当前用户 `%LOCALAPPDATA%\BaoCode\baocode-browser.port`（两边均通过 `SHGetKnownFolderPath(FOLDERID_LocalAppData)` 按用户 token 定位，避免不同启动器继承的 `TEMP`/`TMP` 不一致导致失联；host 同时保留临时目录回退兼容旧版），host 握手时必须带上 token，否则应用直接断开。
 
 没经过安装包的本地构建没有注册表键，要测就手动加一条：`reg add HKCU\Software\Google\Chrome\NativeMessagingHosts\dev.baocode.browser /ve /d <构建目录>\dev.baocode.browser.json /f`。
 改扩展 ID 时 Windows 的 manifest 要一起改，`test/browser/browser_bridge_test.dart` 会检查两边一致。

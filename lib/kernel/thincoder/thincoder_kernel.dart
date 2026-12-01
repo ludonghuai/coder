@@ -226,6 +226,17 @@ class ThincoderKernel
   @override
   Future<void> loadEarlier() => Future<void>.value();
 
+  // Nothing older is left unloaded (the whole session is replayed at open):
+  // no earlier turn to search there.
+  @override
+  Future<List<({String promptUuid, int occurrences})>> searchEarlier(
+    RegExp pattern,
+  ) async => const <({String promptUuid, int occurrences})>[];
+
+  // Nor to load back to a turn: it is all in.
+  @override
+  Future<void> loadUntil(String promptUuid) => Future<void>.value();
+
   @override
   int get contextWindow => _events.contextWindow;
 
@@ -240,7 +251,7 @@ class ThincoderKernel
   /// Nothing to ask for: what the agent reports is what there is, and it
   /// has no window to report. No request goes out (§30.6 ①).
   @override
-  Future<void> refreshUsage() => Future<void>.value();
+  Future<void> refreshUsage({bool force = false}) => Future<void>.value();
 
   void _setHealth(KernelHealth health) {
     _health = health;

@@ -127,6 +127,19 @@
 | `test/chat/model_picker_test.dart` | 等待态用例面：`pendingModel` 的 ` · 切换到 <模型>` 后缀、「切回」项与按供应商分组的模型菜单 | 功能 | `ChatSession.pendingModel`；`SessionModelPicker` 的 label / tooltip | 对 `origin/main` 实测 +31 / −0（2026-11-22 合后 `git diff --numstat origin/main`）；2026-11-22 合并时首次登记（此前表外）；复核状态：已复核 |
 | `lib/ide/terminal/links/terminal_link_resolver.dart` | `fileUriToPath` 的 `on FormatException` 早退：合法转义但字节不是 UTF-8（如 `%E4`）时返回 null，终端不把它当路径 | 修 bug | `file://` URI 到路径的转换（终端链接解析） | 对 `origin/main` 实测 +3 / −0（2026-11-23 合后 `git diff --numstat origin/main`；2026-11-23 合并时首次登记（此前表外）；复核状态：已复核） |
 | `test/ide/terminal/links/terminal_link_resolver_test.dart` | 用例 `a percent escape that is not UTF-8 has no path`：`file:///a/%E4` 与 `file://%E4/foo` 两条断言都返回 null | 修 bug | 同上（`fileUriToPath` 的 `file://` 转换） | 对 `origin/main` 实测 +13 / −0（2026-11-23 合后 `git diff --numstat origin/main`；2026-11-23 合并时首次登记（此前表外）；复核状态：已复核） |
+| `lib/ide/git/git_service.dart` | `merge()` 的失败理由带 stderr / stdout 截断输出（500 字符截断；空则 `Cannot merge.`；抛 `IdeGitException`） | 修 bug | `IdeGitService.merge`；消费方 = `IdeGitRepository.merge` 与分支动作菜单 | 对 `origin/main` 实测 +11 / −6 | 2026-11-30 合并时首次登记（此前表外） |
+| `lib/update/installer_io.dart` | `platformUpdates` 的 `environment` 注入：可选 `Map<String, String>? environment` 参数，为空取 `Platform.environment` | 修 bug | `platformUpdates`；消费方 = `lib/main.dart` 与 `test/update/installer_test.dart` | 对 `origin/main` 实测 +9 / −4 | 2026-11-30 合并时首次登记（此前表外） |
+| `lib/usage/usage_tools.dart` | 工具注册落自有注册表：两处 `ClaudeSdkTools.register` 换 `HostTools.register`，加 `../host_tools/host_tools.dart` import | 内核适配 | `HostTools` 注册表 | 对 `origin/main` 实测 +3 / −2 | 2026-11-30 合并时首次登记（此前表外） |
+| `test/chat/content_image_test.dart` | Windows 路径拼写：`expect(read, [p.normalize('/p/shots/home.png')])` 一处断言，加 `package:path` import | 修 bug | 路径断言的比较面 | 对 `origin/main` 实测 +2 / −1 | 2026-11-30 合并时首次登记（此前表外） |
+| `test/chat/side_panel/side_panel_search_test.dart` | Windows 路径拼写：项目根 `final _project = p.normalize('/code/site')`；文件表键与 `anyOf` 断言走 `p.join` | 修 bug | 路径断言的比较面；`IdeFileService` 夹具的文件表 | 对 `origin/main` 实测 +11 / −2（`git diff --numstat origin/main`，2026-11-30 合后冲突态读数、含未解冲突标记；解冲突后按第 3.1 节重读） | 2026-11-30 合并时首次登记（此前表外） |
+| `test/markdown_test.dart` | Windows 路径拼写：`root = p.join(p.separator, 'p')` 与 `at()` 助手（`p.joinAll`），`/p/**` 的字面期望改 `at(...)` | 修 bug | 路径断言的比较面 | 对 `origin/main` 实测 +17 / −11 | 2026-11-30 合并时首次登记（此前表外） |
+| `test/settings/settings_wiring_test.dart` | thincoder 设置面的用例与注入口：`import 'package:baocode/kernel/thincoder/thincoder_locator.dart'`、`start({Future<ThincoderStatus> Function()? thincoderStatus})` 与 `thincoderStatus: thincoderStatus,`、用例「Settings → General: the thincoder to run, where it stands, and the path it is set to」 | 功能 | `ThincoderLocator` / `GeneralSettingsPage.thincoderStatus` | 对 `origin/main` 实测 +66 / −0（`git diff --numstat origin/main`，2026-11-30 合后冲突态读数、含未解冲突标记；解冲突后按第 3.1 节重读） | 2026-11-30 合并时首次登记（此前表外） |
+| `test/window/fake_window_host.dart` | `holdLeaveFullScreen`（`Completer<void>?`）挂住离开全屏，供二次关窗用例 | 修 bug | `WindowHost.leaveFullScreen` 的挂起面；消费方 = `test/window/app_windows_test.dart` | 对 `origin/main` 实测 +5 / −0 | 2026-11-30 合并时首次登记（此前表外） |
+
+**嵌套仓（`thincoder/`）的两处本地修复**（2026-11-30 合到上游 `938c790e` 之后；两处都不是 fork 功能块，是上游缺陷在本仓暴露后的修复，落在嵌套仓自己的提交 `dd246133`）：
+
+- `thincoder/thincoder-core/config-defaults.mjs`：补回 `DEFAULTS.agent.contextCaps` —— `contextCaps: { tiny: 256, normal: 512, engineering: 512 }`，带注释「档位上下文上限（K；CONTEXT-COMPACTION.md §2.1，2026-11-28 用户裁决）」。上游 `938c790e` 删掉了这个默认值，而 `thincoder/thincoder-core/config.mjs` 的告警句与 `resolveContextCaps` 的缺省回填仍在读 `DEFAULTS.agent.contextCaps[mode]`，缺键时配置装载即失败。
+- `thincoder/test/integration/desktop-work-mode.test.mjs`：打开态分母的断言随上游 §2.1 改为行为断言 —— `assert.ok(normalOpen.seed.usage > tinyOpen.seed.usage)`（配置 tiny 256K 的读数大于配置 normal 512K）。档位上限进了分母，原「两方向读数逐位相同」的前提不再成立；槽里的档只断言进回执 `flags.mode`。
 
 **恢复的上游 import 与自有 re-export 档重复**：三档各带一条 `../kernel/claude_code/claude_sdk_tools.dart` 的 import，与自有 `../host_tools/host_tools.dart` 并存：`lib/browser/browser_tools.dart` · `lib/images/image_tools.dart` · `lib/bots/bot_tools.dart`。
 
@@ -152,7 +165,7 @@
 
 **决策**：上游合并后，对当次合并触碰的共享上游档按 `git diff --numstat origin/main` 逐档读合后形态。非零行 = 必须有本节的登记行；零输出 = 该档是纯上游面。
 
-**判据域**：只到共享上游档 —— 当次合并中上游侧触碰的档，档数逐批读 `git diff --name-only <合基> <上游 tip>`，本节不写死档数。判据域外由全量 diff 发现的表外自有块另按第 5 节第 2 步补行（不看该档是否被当次合并触碰），如 `lib/ide/terminal/terminal_view.dart`。第 2 节的整档自有资产（`lib/kernel/thincoder/**`、`lib/browser/btest/**`、`lib/host_tools/**` 等）对 `origin/main` 本来就非零，不在本节判据内。
+**判据域**：只到共享上游档 —— 当次合并中上游侧触碰的档，档数逐批读 `git diff --name-only <合基> <上游 tip>`，本节不写死档数。判据域外由全量 diff 发现的表外自有块另按第 5 节第 3 步补行（不看该档是否被当次合并触碰），如 `lib/ide/terminal/terminal_view.dart`。第 2 节的整档自有资产（`lib/kernel/thincoder/**`、`lib/browser/btest/**`、`lib/host_tools/**` 等）对 `origin/main` 本来就非零，不在本节判据内。
 
 **生成物不算独立登记面**：`lib/l10n/app_localizations*.dart` 三档由 `flutter gen-l10n` 重产，它们的非零差异由 `app_en.arb` / `app_zh.arb` 的登记行承载，不单列行。
 
@@ -180,7 +193,7 @@
 
 | 选项 | 内容 | 结论与理由 |
 |---|---|---|
-| A（采用） | 按 numstat 对账，表外自有块先补登记 | 零代码改动。第 5 节第 2 步的既定处置 |
+| A（采用） | 按 numstat 对账，表外自有块先补登记 | 零代码改动。第 5 节第 3 步的既定处置 |
 | B（否） | 只核有冲突的档 | 自有块被自动合并吃掉的形态正是零冲突，清单证明不了零差异的档干净 |
 | C（否） | 删 README 的 ThinCoder 文案、删 transport 的指路注释 | 删的是产品语义，换来一句「表干净了」；与第 1 节目标相反 |
 
@@ -224,11 +237,12 @@
 ## 5 合并核对顺序
 
 1. 先核第 2 节自有文件仍存在，未被共享档选边覆盖。
-2. 对全量 diff 做自有块对账；表外发现自有块时先补第 3 节，再选冲突解法；合后按第 3.1 节的 numstat 口径复核一遍。
-3. 核第 3 节每个接缝的符号与行为；行号只作定位参考。
-4. 运行 `flutter analyze --no-pub`，把错误按登记模块归因；不得以整档回退消除冲突。
-5. 重跑各模块定向测试；l10n 由源档重产；SCM 只跑对应独立断言。
-6. 新出现的共享文件改动若没有行，停止实施并先登记。
+2. 合并前用 `git merge-tree --write-tree --name-only <HEAD> <上游 tip>` 预演冲突清单，与全量 diff 的冲突面逐档对齐；两处不一致先查读法，不带着不一致开合并。理由：预演把冲突档在建前固定下来，diff 对账给自有块，两者互补；不一致说明有一边的读法错了。
+3. 对全量 diff 做自有块对账；表外发现自有块时先补第 3 节，再选冲突解法；合后按第 3.1 节的 numstat 口径复核一遍。
+4. 核第 3 节每个接缝的符号与行为；行号只作定位参考。
+5. 运行 `flutter analyze --no-pub`，把错误按登记模块归因；不得以整档回退消除冲突。
+6. 重跑各模块定向测试；l10n 由源档重产；SCM 只跑对应独立断言。
+7. 新出现的共享文件改动若没有行，停止实施并先登记。
 
 ### 5.1 冲突解析规则（现态）
 

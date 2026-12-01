@@ -4,6 +4,9 @@ part of 'composer.dart';
 // it offers, where it sits, how it is registered — and the keys the
 // composer answers.
 
+List<SuggestionMatch> _rankMembersOf(ChatComposerState state, String query) =>
+    rankGroupedSuggestions(state._members, query);
+
 /// Asks the kernel for files matching [trigger], and shows them ahead of
 /// the conversations. Answers to older queries are dropped.
 Future<void> _lookUpFilesOf(
@@ -27,11 +30,16 @@ Future<void> _lookUpFilesOf(
     return;
   }
   state._setState(() {
+    final slash = trigger.query.lastIndexOf(RegExp(r'[\\/]'));
+    final labelQuery = slash < 0
+        ? trigger.query
+        : trigger.query.substring(slash + 1);
     state._matches = [
+      ...state._rankMembers(trigger.query),
       for (final suggestion in files)
         SuggestionMatch(
           suggestion,
-          fuzzyMatch(suggestion.label, trigger.query)?.indexes ?? const [],
+          fuzzyMatch(suggestion.label, labelQuery)?.indexes ?? const [],
         ),
       ...state._rankOthers(trigger.query),
     ];
@@ -72,6 +80,7 @@ _Trigger? _findTriggerOf(ChatComposerState state, String text) {
   final vocabulary = ComposerVocabulary.read(state.context);
   final mentions =
       vocabulary.sessions != null ||
+      vocabulary.members != null ||
       vocabulary.suggestFiles != null ||
       vocabulary.stashes != null;
   for (var i = caret - 1; i >= 0; i--) {
@@ -92,8 +101,7 @@ double _caretXOf(ChatComposerState state, int offset) {
   final caret = state._editorKey.currentState?.caretRect(offset);
   final box = state._boxKey.currentContext?.findRenderObject() as RenderBox?;
   if (caret == null || box == null || !box.attached) return 12;
-  final x = box.globalToLocal(caret.topLeft).dx - 8;
-  return x.clamp(0, math.max(0, box.size.width - SuggestionMenu.width));
+  return math.max(0, box.globalToLocal(caret.topLeft).dx - 8);
 }
 
 void _closeMenuOf(ChatComposerState state) {
@@ -157,6 +165,76 @@ void _acceptOf(ChatComposerState state, int index) {
   state._focusNode.requestFocus();
 }
 
+/// The `@` query that drills into [suggestion] if it is a folder, or null
+/// when it should be accepted normally (not a folder, or its path contains
+/// whitespace or atom delimiters that would end the `@` trigger).
+String? _expandedFolderQuery(Suggestion suggestion, String query) {
+  if (suggestion.kind != SuggestionKind.folder) return null;
+  final querySep = query.contains(r'\') && !query.contains('/') ? r'\' : '/';
+  final browsingPath =
+      query.startsWith('/') ||
+      query.startsWith('~/') ||
+      query.startsWith(r'~\') ||
+      query.startsWith('./') ||
+      query.startsWith(r'.\') ||
+      query.startsWith('../') ||
+      query.startsWith(r'..\') ||
+      RegExp(r'^[A-Za-z]:[\\/]').hasMatch(query);
+  final String path;
+  if (browsingPath && suggestion.detail.isNotEmpty) {
+    final parent = suggestion.detail;
+    path = parent.endsWith('/') || parent.endsWith(r'\')
+        ? '$parent${suggestion.label}'
+        : '$parent$querySep${suggestion.label}';
+  } else {
+    path = suggestion.value;
+  }
+  if (path.isEmpty) return null;
+  final sep = path.contains(r'\') && !path.contains('/') ? r'\' : querySep;
+  final expanded = path.endsWith('/') || path.endsWith(r'\')
+      ? path
+      : '$path$sep';
+  if (expanded.contains(RegExp(r'\s')) ||
+      expanded.contains(MdAtoms.open) ||
+      expanded.contains(MdAtoms.close)) {
+    return null;
+  }
+  return expanded;
+}
+
+/// Replaces the open `@query` with `@folder/` so the menu stays open and
+/// lists the folder's contents. Returns false when [index] is not an
+/// expandable folder.
+bool _expandFolderOf(ChatComposerState state, int index) {
+  final trigger = state._trigger;
+  if (trigger == null ||
+      trigger.kind != SuggestionKind.file ||
+      index < 0 ||
+      index >= state._matches.length) {
+    return false;
+  }
+  final expanded = _expandedFolderQuery(
+    state._matches[index].suggestion,
+    trigger.query,
+  );
+  if (expanded == null || expanded == trigger.query) return false;
+  final caret = state._controller.selection.baseOffset;
+  final replacement = '@$expanded';
+  state._controller
+    ..breakUndo()
+    ..replace(
+      trigger.start,
+      caret,
+      replacement,
+      selection: TextSelection.collapsed(
+        offset: trigger.start + replacement.length,
+      ),
+    )
+    ..breakUndo();
+  state._focusNode.requestFocus();
+  return true;
+}
+
 KeyEventResult _handleKeyOf(ChatComposerState state, KeyEvent event) {
   if (event is! KeyUpEvent) state._lag.begin('key');
   if (event is KeyUpEvent || state._isComposing) return KeyEventResult.ignored;
@@ -165,7 +243,13 @@ KeyEventResult _handleKeyOf(ChatComposerState state, KeyEvent event) {
   // An open picker menu (or tooltip) takes arrows, Enter and Esc first.
   if (FloatingRegistry.handleKey(event) case final result?) return result;
   // Then the keybindings: Enter sends, the menu's keys…
-  return ChatKeys.dispatch(event) ?? KeyEventResult.ignored;
+  state._acceptingByTab =
+      KeyChord.fromEvent(event) == const KeyChord(LogicalKeyboardKey.tab);
+  try {
+    return ChatKeys.dispatch(event) ?? KeyEventResult.ignored;
+  } finally {
+    state._acceptingByTab = false;
+  }
 }
 
 bool _caretAtStartOf(ChatComposerState state) {
@@ -220,7 +304,11 @@ Map<String, VoidCallback> chatCommandsOf(ChatComposerState state) {
       ChatCommandIds.selectNextSuggestion: () => state._moveHighlight(1),
       ChatCommandIds.selectPrevSuggestion: () => state._moveHighlight(-1),
       if (state._matches.isNotEmpty)
-        ChatCommandIds.acceptSelectedSuggestion: () => state._accept(state._highlighted),
+        ChatCommandIds.acceptSelectedSuggestion: () {
+          if (!state._acceptingByTab || !state._expandFolder(state._highlighted)) {
+            state._accept(state._highlighted);
+          }
+        },
       ChatCommandIds.hideSuggestWidget: () => state._setState(state._closeMenu),
     },
   };
@@ -241,13 +329,48 @@ void _nextModeOf(ChatComposerState state, KernelChoice modes) {
   modes.onSelected(options[(at + 1) % options.length]);
 }
 
+/// The menu's width, measured once per content, title, bound and text scale
+/// (and kept for the anchor to clamp against the same width).
+double _resolveMenuWidthOf(
+  ChatComposerState state,
+  BuildContext context, {
+  required String title,
+  required double maxWidth,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  if (identical(state._measuredMenuMatches, state._matches) &&
+      state._measuredMenuTitle == title &&
+      state._measuredMenuMaxWidth == maxWidth &&
+      state._measuredMenuScaler == scaler) {
+    return state._menuWidth;
+  }
+  state._measuredMenuMatches = state._matches;
+  state._measuredMenuTitle = title;
+  state._measuredMenuMaxWidth = maxWidth;
+  state._measuredMenuScaler = scaler;
+  return state._menuWidth = SuggestionMenu.measureWidth(
+    context: context,
+    title: title,
+    matches: state._matches,
+    maxWidth: maxWidth,
+  );
+}
+
 Widget _buildMenuOf(ChatComposerState state, BuildContext context) {
+  final title = state._menuKind == SuggestionKind.file
+      ? context.l10n.composerMentions
+      : context.l10n.composerCommands;
+  final box = state._boxKey.currentContext?.findRenderObject() as RenderBox?;
+  final maxWidth = box != null && box.attached && box.hasSize
+      ? math.min(SuggestionMenu.defaultMaxWidth, box.size.width)
+      : SuggestionMenu.defaultMaxWidth;
+  final width = state._resolveMenuWidth(context, title: title, maxWidth: maxWidth);
   return SuggestionMenu(
-    title: state._menuKind == SuggestionKind.file
-        ? context.l10n.composerMentions
-        : context.l10n.composerCommands,
+    title: title,
     matches: state._matches,
     highlighted: state._highlighted,
+    width: width,
+    maxWidth: maxWidth,
     onHighlight: (index) => state._setState(() => state._highlighted = index),
     onSelect: state._accept,
   );

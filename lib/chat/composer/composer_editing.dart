@@ -412,11 +412,13 @@ void _handleEditorChangedOf(ChatComposerState state) {
   // stays text.
   if (visible && trigger.kind == SuggestionKind.file) {
     if (!trigger.sameAnchor(state._trigger)) {
+      state._members = vocabulary.members?.call() ?? [];
       state._sessions = vocabulary.sessions?.call() ?? [];
       state._stashes = vocabulary.stashes?.call() ?? [];
     }
     visible =
         vocabulary.suggestFiles != null ||
+        state._members.isNotEmpty ||
         state._sessions.isNotEmpty ||
         state._stashes.isNotEmpty;
   }
@@ -440,7 +442,10 @@ void _handleEditorChangedOf(ChatComposerState state) {
         !trigger!.sameAnchor(state._trigger) || trigger.query != state._trigger!.query;
     if (queryChanged) {
       if (trigger.kind == SuggestionKind.file) {
-        state._matches = state._rankOthers(trigger.query);
+        state._matches = [
+          ...state._rankMembers(trigger.query),
+          ...state._rankOthers(trigger.query),
+        ];
         if (vocabulary.suggestFiles case final suggest?) {
           unawaited(state._lookUpFiles(trigger, suggest));
         }
@@ -458,4 +463,41 @@ void _handleEditorChangedOf(ChatComposerState state) {
   state._syncMenuRegistration();
   state._hasContent = hasContent;
   if (state._shownOfText() != state._shownBuilt) state._setState(() {});
+}
+
+/// The local project's root for rebasing relative file/code tags across
+/// projects; null on a remote host (whose paths are not this machine's).
+String? _localRootOf(ChatComposerState state) =>
+    state.widget.hostFiles == null ? state.widget.session.root : null;
+
+/// Enriches a copy of this composer's text with the images it refers to
+/// and its local project root, so pasting into another composer keeps them
+/// working.
+String _encodeCopyOf(ChatComposerState state, String markdown) =>
+    encodeComposerCopy(markdown, images: state._pool, root: state._localRoot);
+
+/// Imports a copy made inside BaoCode: brings its images into [_pool]
+/// with non-conflicting numbers, renumbers long pastes/quotes, and rebases
+/// relative paths from another project.
+String _pasteCopyOf(ChatComposerState state, String markdown) {
+  final prepared = prepareComposerPaste(
+    markdown,
+    acceptsImages: state.widget.session.acceptsImages,
+    pool: state._pool,
+    nextImageNumber:
+        math.max(
+          state.widget.session.lastImageNumber,
+          state._pool.keys.fold(0, math.max),
+        ) +
+        1,
+    currentImageCount: state._images.length,
+    maxImages: ChatComposerState._maxImages,
+    nextPastedNumber: state._nextPastedNumber(),
+    nextQuoteNumber: state._nextPastedNumber(quoted: true),
+    targetRoot: state._localRoot,
+  );
+  if (prepared.addedImages.isNotEmpty) {
+    state._pool = {...state._pool, ...prepared.addedImages};
+  }
+  return prepared.content;
 }
