@@ -443,6 +443,7 @@ Future<_App> _open(WidgetTester tester) async {
     stall.stop();
     ProcessHost.useForTest(null);
     ThincoderProcess.registry = previousRegistry;
+    EventLog.current?.close();
     EventLog.current = previousLog;
   });
 

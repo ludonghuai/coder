@@ -60,11 +60,11 @@
 | `lib/kernel/mock/mock_kernels.dart` | `MockKernels.thincoder` 描述符（`static final KernelDescriptor thincoder`；不进 `all`：`static final List<KernelDescriptor> all = [claudeCode, codex];`） | 内核适配 | `KernelDescriptor`；测试直用 | 净增 ≤16 行 |
 | `lib/l10n/app_en.arb`、`app_zh.arb` | fork 文案键并集（键级并集；键数读数不写死——每次合并必变，合后由 `flutter gen-l10n` 重产即定稿） | 功能 | ARB 源档；生成物由 `flutter gen-l10n` 再生，零手改 | 只增所需键；同名不覆盖上游措辞（2026-11-26 合后实测 `app_en.arb` +258 / −0、`app_zh.arb` +55 / −0） |
 | `lib/settings/pages/thincoder_models_page.dart` | thincoder 模型配置页 | 功能 | 设置页导航与 CLI 配置文件 | 自有页面；共享导航接缝另计 |
-| `lib/settings/pages/general_page.dart` | thincoder 设置组（`SettingsGroup(title: 'thincoder')` 体内的 `_ThincoderPathSetting`，接线点 ⑦）+ 设置 → 通用的 `chat.editorContext` 一行 `SettingsSwitchRow`（`EditorContextSetting`，接线点 ⑪）；上游 1.9.6 的 BaoCode Bash 组（`BaoBashSetting`，构造参数 `bash`）与 `chat.sessionTools` 开关随上游并存，块内不碰它们 | 功能 | 设置页 `SettingsGroup` / `ThincoderPathSetting`；`EditorContextSetting`；`BaoBashSetting` / `SessionToolsSetting`（上游侧） | 净增 ≤93 行（≤81 + ≤12） |
+| `lib/settings/pages/general_page.dart` | thincoder 设置组（`SettingsGroup(title: 'thincoder')` 体内的 `_ThincoderPathSetting`，接线点 ⑦）+ 设置 → 通用的 `chat.editorContext` 一行 `SettingsSwitchRow`（`EditorContextSetting`，接线点 ⑪）；上游的 BaoCode Bash 组（`CommandLineSettings`，构造参数 `bash`）与 `chat.sessionTools` 开关随上游并存，块内不碰它们 | 功能 | 设置页 `SettingsGroup` / `ThincoderPathSetting`；`EditorContextSetting`；`CommandLineSettings` / `SessionToolsSetting`（上游侧） | 净增 ≤93 行（≤81 + ≤12；2026-11-30 合后重读 +96 / −3 = 净增 93，恰在预算内；复核状态：已复核） |
 | `lib/settings/app_settings.dart`、`settings/settings_dialog.dart` | thincoder 设置入口；与上游 `SettingsSection.usage` 并存（enum / 分区列表 / 图标 / 文案四处）；通用页的构造参数 `thincoderStatus` 与上游 1.9.6 的 `bash` 并存，两个都传 | 功能 | `SettingsSection.thincoderModels` / `SettingsSection.usage`；`GeneralSettingsPage.bash` | 合计净增 ≤50 行（2026-11-22 合后实测 +39 / −0 与 +8 / −0，合计 47；上游 Built-in Core 分区与本仓 thincoderModels 分区并存；复核状态：已复核） |
 | `lib/chat/composer/composer_picker.dart` | `startCollapsed` 参数与 `_collapseNewGroups`（新到的分组也收起，选中那组除外） | 功能 | `ComposerPicker.startCollapsed`；收起集合仍留在 picker 内 | 净增 ≤25 行 |
 | `lib/chat/composer/session_model_picker.dart` | thincoder 会话默认收起 + 底部管理入口指向 thincoder 模型页；回合在飞时的等待态后缀（`pendingModel` → label / tooltip 的 `modelsSwitchPending`；机制见 `thincoder-adapter.md` §24）；上游 2026-11-18 合批的回退面与等待态并存：`fallbackModel` → label 的 `_label(..., fallback:)` 与 `modelsFallbackHint`、前景 `AppColors.caution`、菜单尾「切回」项 `endModelFallback`；label 两段、tooltip 按非空句以 ` · ` 拼接 | 内核适配 | `ComposerPicker.startCollapsed`；`SettingsSection.thincoderModels`；`ChatSession.pendingModel` | 净增 ≤20 行 + 等待态块 17 行（`_nameOf` · `_build` 的 `pending` / `waiting` / label 两段 · tooltip 的 `modelsSwitchPending` 段） |
-| `lib/kernel/claude_code/claude_sdk_tools.dart` | `ClaudeSdkTool` 的 `group` / `picturesOnly` 两字段；`ClaudeSdkTools` 保留上游类名，类体换成转发到自有 `HostTools` 的薄类（`server` / `register` / `unregister` / `instruct` / `instructFor` / `called` / `serversFor` / `handle` 八个成员，`abstract final class ClaudeSdkTools` 类体），档内不持有自己的工具表；类外的 `ClaudeSdkGate` 接口（`offersTool` / `loadsTool` / `tellsFeature` / `asksUser` 四个成员）与 `claudeSdkImage` / `claudeSdkText` 随上游保留 | 内核适配 | `HostTools` 注册表；ACP 的 MCP 面按 group 分服与 `picturesOnly` 门；`ClaudeSdkGate` 由自有 `HostTools.gate` 承接 | 净增 ≤38 行（两字段声明与构造参数 4 + 文档注释 2 + 转发类 32）；上游新增的 `ClaudeSdkAsk` / `ClaudeSdkCall.ask` / `ClaudeSdkTool.offeredIn` / `asksItself` 随上游保留；自有 `HostTools.handle` 按其新形跟进。上游以后给 `ClaudeSdkTools` 加静态成员会编译失败，按故意的信号处置。形态见 §7.2 |
+| `lib/kernel/claude_code/claude_sdk_tools.dart` | `ClaudeSdkTool` 的 `group` / `picturesOnly` 两字段；`ClaudeSdkTools` 保留上游类名，类体换成转发到自有 `HostTools` 的薄类（`server` / `register` / `unregister` / `show` / `instruct` / `instructFor` / `called` / `serversFor` / `handle` 九个成员，`abstract final class ClaudeSdkTools` 类体），档内不持有自己的工具表；类外的 `ClaudeSdkGate` 接口（`offersTool` / `loadsTool` / `tellsFeature` / `asksUser` 四个成员）与 `claudeSdkImage` / `claudeSdkText` 随上游保留 | 内核适配 | `HostTools` 注册表；ACP 的 MCP 面按 group 分服与 `picturesOnly` 门；`ClaudeSdkGate` 由自有 `HostTools.gate` 承接 | 净增 ≤38 行（两字段声明与构造参数 4 + 文档注释 2 + 转发类九个成员）；上游新增的 `ClaudeSdkAsk` / `ClaudeSdkCall.ask` / `ClaudeSdkTool.offeredIn` / `asksItself` / `show` 随上游保留；自有 `HostTools.handle` / `show` 按其新形跟进。上游以后给 `ClaudeSdkTools` 加静态成员会编译失败，按故意的信号处置。形态见 §7.2；2026-11-30 合后重读 +26 / −166（`git diff --numstat origin/main`）；复核状态：已复核 |
 | `lib/bots/bots.dart` | 按 cwd 的工具门落在自有注册表：两处 `gate`（`HostTools.gate = this;` 赋值 / `dispose` 里 `if (identical(HostTools.gate, this)) HostTools.gate = null;` 清空）与 `called` / `server`（`_setup` 的 `HostTools.called(...)` 与 `HostTools.server`，另一处 `HostTools.called('mcp__${HostTools.server}__$tool')`）换 `HostTools.`，`claude_sdk_tools.dart` 的 import 换自有 `host_tools.dart`（`ClaudeSdkGate` 接口经自有档 re-export） | 功能 | `HostTools.gate` / `HostTools.called` / `HostTools.server`；`ClaudeSdkGate` 接口 | 净增 ≤6 行（5 行换符 + 至多 1 行自有 import） |
 | `test/bots/bots_test.dart` | 删掉注册表类后的符号改名：档内 10 处 `HostTools.`（`handle` 5 · `register` 1 · `unregister` 1 · `server` 1 · `asksUser` 2）+ 一条自有 `host_tools.dart` 的 import（上游 `claude_sdk_tools.dart` 那条照旧：自有 re-export 只 `show ClaudeSdkTool` / `ClaudeSdkCall` / `claudeSdkImage` / `claudeSdkText` / `ClaudeSdkGate`，不含 `ClaudeSdkTools` 类，上游用例直接调它）；断言内容随上游（工具集：`launch.tools` = `BotPermissions.agentTools`、带 `--tools`、无 `--strict-mcp-config`；`offered` 集合的 `everyElement(isNot(startsWith('bot_')))`；符号仍 `HostTools.`），路径表达式按平台拼（27 行改写：26 处 `p.join` + `bot_edit_me` 那行把 `received/image-3.png` 换成 `Bots.receivedPicture(3)`） | 内核适配 | `HostTools` 的 handle / register / unregister / server / asksUser | 对 `origin/main` 实测 +38 / −37（净 +1：10 处换符 + 27 行路径 + 1 行自有 import） |
 | `lib/bots/bot_tools.dart` | bots 的工具注册落自有注册表：`HostTools.register`（`register` 体内）/ `HostTools.unregister`（`unregister` 体内）；import 换自有 `host_tools.dart`（上游该档自带 `image_tools.dart` 与 `claude_sdk_tools.dart` 两行 import） | 功能 | `HostTools` 注册表；`HostTools.register` / `unregister` | 净增 1 行（import） |
@@ -127,14 +127,14 @@
 | `test/chat/model_picker_test.dart` | 等待态用例面：`pendingModel` 的 ` · 切换到 <模型>` 后缀、「切回」项与按供应商分组的模型菜单 | 功能 | `ChatSession.pendingModel`；`SessionModelPicker` 的 label / tooltip | 对 `origin/main` 实测 +31 / −0（2026-11-22 合后 `git diff --numstat origin/main`）；2026-11-22 合并时首次登记（此前表外）；复核状态：已复核 |
 | `lib/ide/terminal/links/terminal_link_resolver.dart` | `fileUriToPath` 的 `on FormatException` 早退：合法转义但字节不是 UTF-8（如 `%E4`）时返回 null，终端不把它当路径 | 修 bug | `file://` URI 到路径的转换（终端链接解析） | 对 `origin/main` 实测 +3 / −0（2026-11-23 合后 `git diff --numstat origin/main`；2026-11-23 合并时首次登记（此前表外）；复核状态：已复核） |
 | `test/ide/terminal/links/terminal_link_resolver_test.dart` | 用例 `a percent escape that is not UTF-8 has no path`：`file:///a/%E4` 与 `file://%E4/foo` 两条断言都返回 null | 修 bug | 同上（`fileUriToPath` 的 `file://` 转换） | 对 `origin/main` 实测 +13 / −0（2026-11-23 合后 `git diff --numstat origin/main`；2026-11-23 合并时首次登记（此前表外）；复核状态：已复核） |
-| `lib/ide/git/git_service.dart` | `merge()` 的失败理由带 stderr / stdout 截断输出（500 字符截断；空则 `Cannot merge.`；抛 `IdeGitException`） | 修 bug | `IdeGitService.merge`；消费方 = `IdeGitRepository.merge` 与分支动作菜单 | 对 `origin/main` 实测 +11 / −6 | 2026-11-30 合并时首次登记（此前表外） |
-| `lib/update/installer_io.dart` | `platformUpdates` 的 `environment` 注入：可选 `Map<String, String>? environment` 参数，为空取 `Platform.environment` | 修 bug | `platformUpdates`；消费方 = `lib/main.dart` 与 `test/update/installer_test.dart` | 对 `origin/main` 实测 +9 / −4 | 2026-11-30 合并时首次登记（此前表外） |
-| `lib/usage/usage_tools.dart` | 工具注册落自有注册表：两处 `ClaudeSdkTools.register` 换 `HostTools.register`，加 `../host_tools/host_tools.dart` import | 内核适配 | `HostTools` 注册表 | 对 `origin/main` 实测 +3 / −2 | 2026-11-30 合并时首次登记（此前表外） |
-| `test/chat/content_image_test.dart` | Windows 路径拼写：`expect(read, [p.normalize('/p/shots/home.png')])` 一处断言，加 `package:path` import | 修 bug | 路径断言的比较面 | 对 `origin/main` 实测 +2 / −1 | 2026-11-30 合并时首次登记（此前表外） |
-| `test/chat/side_panel/side_panel_search_test.dart` | Windows 路径拼写：项目根 `final _project = p.normalize('/code/site')`；文件表键与 `anyOf` 断言走 `p.join` | 修 bug | 路径断言的比较面；`IdeFileService` 夹具的文件表 | 对 `origin/main` 实测 +11 / −2（`git diff --numstat origin/main`，2026-11-30 合后冲突态读数、含未解冲突标记；解冲突后按第 3.1 节重读） | 2026-11-30 合并时首次登记（此前表外） |
-| `test/markdown_test.dart` | Windows 路径拼写：`root = p.join(p.separator, 'p')` 与 `at()` 助手（`p.joinAll`），`/p/**` 的字面期望改 `at(...)` | 修 bug | 路径断言的比较面 | 对 `origin/main` 实测 +17 / −11 | 2026-11-30 合并时首次登记（此前表外） |
-| `test/settings/settings_wiring_test.dart` | thincoder 设置面的用例与注入口：`import 'package:baocode/kernel/thincoder/thincoder_locator.dart'`、`start({Future<ThincoderStatus> Function()? thincoderStatus})` 与 `thincoderStatus: thincoderStatus,`、用例「Settings → General: the thincoder to run, where it stands, and the path it is set to」 | 功能 | `ThincoderLocator` / `GeneralSettingsPage.thincoderStatus` | 对 `origin/main` 实测 +66 / −0（`git diff --numstat origin/main`，2026-11-30 合后冲突态读数、含未解冲突标记；解冲突后按第 3.1 节重读） | 2026-11-30 合并时首次登记（此前表外） |
-| `test/window/fake_window_host.dart` | `holdLeaveFullScreen`（`Completer<void>?`）挂住离开全屏，供二次关窗用例 | 修 bug | `WindowHost.leaveFullScreen` 的挂起面；消费方 = `test/window/app_windows_test.dart` | 对 `origin/main` 实测 +5 / −0 | 2026-11-30 合并时首次登记（此前表外） |
+| `lib/ide/git/git_service.dart` | `merge()` 的失败理由带 stderr / stdout 截断输出（500 字符截断；空则 `Cannot merge.`；抛 `IdeGitException`） | 修 bug | `IdeGitService.merge`；消费方 = `IdeGitRepository.merge` 与分支动作菜单 | 对 `origin/main` 实测 +11 / −6；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `lib/update/installer_io.dart` | `platformUpdates` 的 `environment` 注入：可选 `Map<String, String>? environment` 参数，为空取 `Platform.environment` | 修 bug | `platformUpdates`；消费方 = `lib/main.dart` 与 `test/update/installer_test.dart` | 对 `origin/main` 实测 +9 / −4；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `lib/usage/usage_tools.dart` | 工具注册落自有注册表：两处 `ClaudeSdkTools.register` 换 `HostTools.register`，加 `../host_tools/host_tools.dart` import | 内核适配 | `HostTools` 注册表 | 对 `origin/main` 实测 +3 / −2；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `test/chat/content_image_test.dart` | Windows 路径拼写：`expect(read, [p.normalize('/p/shots/home.png')])` 一处断言，加 `package:path` import | 修 bug | 路径断言的比较面 | 对 `origin/main` 实测 +2 / −1；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `test/chat/side_panel/side_panel_search_test.dart` | Windows 路径拼写：项目根 `final _project = p.normalize('/code/site')`；文件表键与 `anyOf` 断言走 `p.join` | 修 bug | 路径断言的比较面；`IdeFileService` 夹具的文件表 | 对 `origin/main` 实测 +8 / −8（2026-11-30 合后重读，`git diff --numstat origin/main`；解冲突后读数）；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `test/markdown_test.dart` | Windows 路径拼写：`root = p.join(p.separator, 'p')` 与 `at()` 助手（`p.joinAll`），`/p/**` 的字面期望改 `at(...)` | 修 bug | 路径断言的比较面 | 对 `origin/main` 实测 +17 / −11；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `test/settings/settings_wiring_test.dart` | thincoder 设置面的用例与注入口：`import 'package:baocode/kernel/thincoder/thincoder_locator.dart'`、`start({Future<ThincoderStatus> Function()? thincoderStatus})` 与 `thincoderStatus: thincoderStatus,`、用例「Settings → General: the thincoder to run, where it stands, and the path it is set to」 | 功能 | `ThincoderLocator` / `GeneralSettingsPage.thincoderStatus` | 对 `origin/main` 实测 +65 / −2（2026-11-30 合后重读，`git diff --numstat origin/main`；解冲突后读数）；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
+| `test/window/fake_window_host.dart` | `holdLeaveFullScreen`（`Completer<void>?`）挂住离开全屏，供二次关窗用例 | 修 bug | `WindowHost.leaveFullScreen` 的挂起面；消费方 = `test/window/app_windows_test.dart` | 对 `origin/main` 实测 +5 / −0；2026-11-30 合并时首次登记（此前表外）；复核状态：已复核 |
 
 **嵌套仓（`thincoder/`）的两处本地修复**（2026-11-30 合到上游 `938c790e` 之后；两处都不是 fork 功能块，是上游缺陷在本仓暴露后的修复，落在嵌套仓自己的提交 `dd246133`）：
 
@@ -289,7 +289,7 @@
 
 **决策**：`lib/kernel/claude_code/claude_sdk_tools.dart` 整档取上游新体，本档只做两处自有化，自有 `HostTools` 按上游新形同形跟进。
 
-- ① `ClaudeSdkTools` 保留为**薄转发类**：类体只把上游消费方用到的八个成员（`server` / `register` / `unregister` / `instruct` / `instructFor` / `called` / `serversFor` / `handle`）转发到自有 `lib/host_tools/host_tools.dart`，档内不持有自己的工具表。
+- ① `ClaudeSdkTools` 保留为**薄转发类**：类体只把上游消费方用到的九个成员（`server` / `register` / `unregister` / `show` / `instruct` / `instructFor` / `called` / `serversFor` / `handle`）转发到自有 `lib/host_tools/host_tools.dart`（`show` 落位 = `static void show(ClaudeSdkTool tool) => HostTools.show(tool);`），档内不持有自己的工具表。
 - ② `ClaudeSdkTool` 加回自有字段 `group`（默认 `''`）与 `picturesOnly`（默认 `false`）。
 - ③ 自有 `HostTools` 与上游新 `handle` 同形：`_offers` 读 `offeredIn`、`_instructions` 按会话目录取值并带 `instructFor`、`tools/call` 透传 `ask`；第四项 `loadsTool` 的接线见 §2 登记行（判据、缺省与调用点以该行为准）。
 
@@ -306,7 +306,7 @@
 
 **为什么不许有自己的 `_tools` 表**：全部委托 `HostTools`。分表会让远程工具与本地工具各存一份，调用方看不见对方注册的工具 —— 静默不可见，比编译失败难查。
 
-**代价（明写）**：转发类只覆盖那八个成员。上游以后给 `ClaudeSdkTools` 加静态成员会编译失败，这是故意的信号：看到失败就补一行转发，不让它在运行时静默缺失。另一面是 `HostTools.handle` 的 `ask` 透传、取消与抛错回 `isError` 仍随上游走形，上游改 `handle` 时本仓跟一次。这条维护面登记在本节。
+**代价（明写）**：转发类只覆盖那九个成员（含 `show`，一行转发到 `HostTools.show`）。上游以后给 `ClaudeSdkTools` 加静态成员会编译失败，这是故意的信号：看到失败就补一行转发，不让它在运行时静默缺失。另一面是 `HostTools.handle` 的 `ask` 透传、取消与抛错回 `isError` 仍随上游走形，上游改 `handle` 时本仓跟一次。这条维护面登记在本节。
 
 **最近先例**：第 8 节的六组行为，同一形——改动压成最小登记块，其余交给上游符号。
 
@@ -320,12 +320,12 @@
 
 | 面 | 契约 |
 |---|---|
-| `lib/kernel/claude_code/claude_sdk_tools.dart` | 上游体 + `ClaudeSdkTool` 的 `group` / `picturesOnly` 两字段 + `ClaudeSdkTools` 转发类（八个成员，类体只调 `HostTools`，无自己的工具表）。类外 `ClaudeSdkGate`、`claudeSdkImage` / `claudeSdkText`、`ClaudeSdkAsk` 随上游保留 |
+| `lib/kernel/claude_code/claude_sdk_tools.dart` | 上游体 + `ClaudeSdkTool` 的 `group` / `picturesOnly` 两字段 + `ClaudeSdkTools` 转发类（九个成员，类体只调 `HostTools`，无自己的工具表；`show` 落位 = `HostTools.show`）。类外 `ClaudeSdkGate`、`claudeSdkImage` / `claudeSdkText`、`ClaudeSdkAsk` 随上游保留 |
 | `lib/host_tools/host_tools.dart` | `typedef HostTool = ClaudeSdkTool;` / `typedef HostToolCall = ClaudeSdkCall;` 与 re-export 照旧；`HostTools` 四项与上游同形（第四项 `loadsTool` 见 §2 登记行）：`_offers(cwd, name)` = `offeredIn` 判定 且 `gate.offersTool`、`_instructions` 值类型 `Map<String, String? Function(String cwd)>` 带 `instructFor`、`tools/call` 的内层 `HostToolCall` 带 `ask: call.ask` |
 | 数据流 | 注册 → `HostTools.handle`（JSON-RPC）→ `ClaudeSdkTool.run(input, ClaudeSdkCall)`；`ask` 与 `cancelled` 由内核经 `ClaudeSdkCall` 传入，工具自取 |
 | 分服暴露 | `HostTools.byGroup(group)` 仍按自有 `group` 字段分；`picturesOnly` 仍在 `lib/host_tools/host_mcp_server.dart` 过滤 |
 
-**净增算术**：本档自有增量 = 字段 4 行（两字段声明 + 两构造参数）+ 单行文档注释 2 行 + 转发类 32 行（`ClaudeSdkTools` 八个成员）= 38 行；档内无 `_tools` 表（实测 0 处）。按符号核，不按旧行号。实测：上游 305 ⇒ 172。
+**净增算术**：本档自有增量 = 字段 4 行（两字段声明 + 两构造参数）+ 单行文档注释 2 行 + 转发类 32 行（`ClaudeSdkTools` 九个成员，含 `show` 一行转发 `HostTools.show`）= 38 行；档内无 `_tools` 表（实测 0 处）。按符号核，不按旧行号。实测：上游 305 ⇒ 172。
 
 ### 7.3 受影响文件与行数
 
@@ -354,7 +354,7 @@
 
 | 选项 | 内容 | 结论与理由 |
 |---|---|---|
-| A（采用） | 取上游体，`ClaudeSdkTools` 改成转发到自有 `HostTools` 的薄类（八个成员） | 上游消费方一行不动（逐字节与上游相同）；零新登记行；自有分服暴露与 `group` 面全保 |
+| A（采用） | 取上游体，`ClaudeSdkTools` 改成转发到自有 `HostTools` 的薄类（九个成员，含 `show`） | 上游消费方一行不动（逐字节与上游相同）；零新登记行；自有分服暴露与 `group` 面全保 |
 | B（否） | 整档取上游，丢弃 `group` / `picturesOnly` | 自有 `host_mcp_server.dart` 的分组暴露失去依据，是删自有功能 |
 | C（否） | 注册表让给上游，自有档改薄封装 | 上游 `_tools` 库私有，封装读不到内容；要读就得在上游体里加可见性改动，差异从一块变满档 |
 | D（否） | 删掉类段，把上游消费方改名到 `HostTools` | 十处改动 + 三行新登记，测试档每批重新对账；与 A 语义等价但长期合并成本更高 |
@@ -363,7 +363,7 @@
 
 | 条目 | 判据（机器可判） |
 |---|---|
-| 上游档只做两处自有化 | `git diff origin/main -- lib/kernel/claude_code/claude_sdk_tools.dart` 的「增」≤ 40；档内 `ClaudeSdkTools` 类 = 1、类体成员 = 8 |
+| 上游档只做两处自有化 | `git diff origin/main -- lib/kernel/claude_code/claude_sdk_tools.dart` 的「增」≤ 40；档内 `ClaudeSdkTools` 类 = 1、类体成员 = 9（含 `show`） |
 | 转发类不持表 | 上游档内 `static final Map<String, ClaudeSdkTool> _tools` 计数 = 0（实测 0）；每个成员体调 `HostTools.` |
 | 三项同形 | 自有档内 `ask: call.ask` = 1、`instructFor` ≥ 1、`offeredIn` ≥ 1（实测 1 / 1 / 2） |
 | 分组与纯图片面不变 | `lib/browser/browser_actions.dart` 的 `picturesOnly: true` 在盘；`lib/browser/browser_tools.dart` 的 `group: 'browser'` 与 `picturesOnly: tool.picturesOnly` 在盘；`lib/images/image_tools.dart` 的 `group: 'images'` 在盘 |
@@ -386,7 +386,7 @@
 - 不改上游 `handle` 的判定次序与返回形状。
 - 不动自有 `group` / `picturesOnly` 的语义与消费方。
 - 不让 `ClaudeSdkTools` 持表：它只转发，注册表仍是 `HostTools`。
-- 不为上游消费方没用到的成员加转发：八个之外不加，上游加新成员时按编译失败补。
+- 不为上游消费方没用到的成员加转发：九个之外不加，上游加新成员时按编译失败补。
 - 不动测试档的别名用法。
 
 ### 7.8 UI / 交互

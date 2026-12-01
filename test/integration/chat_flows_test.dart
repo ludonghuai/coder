@@ -228,6 +228,7 @@ Future<_App> _open(WidgetTester tester, {int turns = 0}) async {
     stall.stop();
     ProcessHost.useForTest(null);
     ThincoderProcess.registry = previousRegistry;
+    EventLog.current?.close();
     EventLog.current = previousLog;
   });
 
