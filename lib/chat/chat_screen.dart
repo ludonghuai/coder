@@ -911,6 +911,7 @@ class _ChatScreenState extends State<ChatScreen>
       root: _session.root ?? '.',
       paths: _session.paths,
       onKeep: _session.keepAllChanges,
+      onKeepPermanently: _session.keepAllChangesPermanently,
       onUndo: canPlan
           ? () => unawaited(revertFilesFrom(context, _session, revertTurn))
           : plans

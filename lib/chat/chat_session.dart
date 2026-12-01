@@ -15,6 +15,7 @@ import '../kernel/transcript.dart';
 import '../platform/native_path.dart';
 import '../remote/remote_location.dart';
 import '../swarm/swarm_model.dart';
+import 'auto_keep_changes_setting.dart';
 import 'chat_feed.dart';
 import 'chat_models.dart';
 import 'chat_session_overlay.dart';
@@ -128,7 +129,11 @@ class ChatSession extends ChangeNotifier
     );
     // Made for this host: the overlay reads it only through the contract.
     _overlay = overlay ?? BaocodeSessionOverlay(this);
+    if (AutoKeepChangesSetting.current()) {
+      _keptSeq = _transcript.lastSeq;
+    }
     draft.addListener(_draftChanged);
+    AutoKeepChangesSetting.changes?.addListener(_autoKeepChanged);
     _connect(kernel ?? this.kernels.first);
   }
 
@@ -220,6 +225,10 @@ class ChatSession extends ChangeNotifier
       sessionChanged: info || changed,
     );
     if (info || changed) {
+      if (AutoKeepChangesSetting.current()) {
+        _keptSeq = _transcript.lastSeq;
+        _keptPaths.clear();
+      }
       _cache.clear();
       _timeQuiet();
       _reviewEvent(event);
@@ -259,6 +268,9 @@ class ChatSession extends ChangeNotifier
       _review = review
         ..session = sessionId
         ..addListener(_reviewChanged);
+      if (AutoKeepChangesSetting.current() && review.changes.isNotEmpty) {
+        unawaited(review.keepAll());
+      }
       notifyListeners();
       return review;
     }, onError: (Object _) => null);
@@ -1178,12 +1190,24 @@ class ChatSession extends ChangeNotifier
     );
   }
 
+  void _autoKeepChanged() {
+    if (_disposed || !AutoKeepChangesSetting.current()) return;
+    keepAllChanges();
+  }
+
   void keepAllChanges() {
     _keptSeq = _transcript.lastSeq;
     _keptPaths.clear();
     if (_activeReview case final review?) unawaited(review.keepAll());
     _cache.clear();
     notifyListeners();
+  }
+
+  /// Keeps all current changes and enables [AutoKeepChangesSetting] so future
+  /// edits are accepted automatically without holding them for review.
+  void keepAllChangesPermanently() {
+    keepAllChanges();
+    AutoKeepChangesSetting.write?.call(true);
   }
 
   /// Keeps the changes to [changes]' files: they are no longer listed.
@@ -1612,6 +1636,7 @@ class ChatSession extends ChangeNotifier
     _disposed = true;
     _overlay.onDispose(this);
     draft.removeListener(_draftChanged);
+    AutoKeepChangesSetting.changes?.removeListener(_autoKeepChanged);
     _quietTimer?.cancel();
     _review
       ?..removeListener(_reviewChanged)

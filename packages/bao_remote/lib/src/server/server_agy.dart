@@ -123,7 +123,10 @@ class ServerAgyRuntime implements AgyRuntime {
     final merged = <String, String>{
       ...base,
       ...extra,
-      'AGY_CLI_DISABLE_AUTO_UPDATE': '1',
+      // `agy` only honors the literal `'true'` (not `'1'`); without it, its
+      // background auto-updater runs every 15m and flashes a console window on
+      // Windows.
+      'AGY_CLI_DISABLE_AUTO_UPDATE': 'true',
     };
     final linux = isLinux ?? Platform.isLinux;
     if (linux &&
@@ -400,6 +403,7 @@ class ServerAgyRuntime implements AgyRuntime {
       final fetched = await runAgyQuota(
         executable: executable,
         environment: env,
+        geminiDir: home,
         timeout: _wait,
       );
       _cacheLoaded = true;
@@ -429,6 +433,7 @@ class ServerAgyRuntime implements AgyRuntime {
       final result = await runAgyModels(
         executable: executable,
         environment: env,
+        geminiDir: home,
         timeout: _wait,
       );
       final updated = AgyModelsCache(

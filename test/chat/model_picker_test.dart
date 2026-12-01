@@ -35,6 +35,7 @@ void main() {
     List<KernelOption> options, {
     bool footer = true,
     bool startCollapsed = false,
+    bool alwaysShowGroups = false,
     KernelOption? selected,
     List<ModelSettingChoice> Function(KernelOption option)? settingsOf,
   }) async {
@@ -59,6 +60,7 @@ void main() {
                 focusNode: focus,
                 searchPlaceholder: 'Search models',
                 startCollapsed: startCollapsed,
+                alwaysShowGroups: alwaysShowGroups,
                 settingsOf: settingsOf,
                 footers: [
                   if (footer)
@@ -90,6 +92,15 @@ void main() {
     ]);
     await open(tester, 'Default');
     expect(find.text('Claude Code'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // With alwaysShowGroups, a lone custom upstream still displays its heading.
+    await pump(tester, [
+      _option('@gw/gpt-5', 'GPT-5', _gateway),
+    ], alwaysShowGroups: true);
+    await open(tester, 'GPT-5');
+    expect(find.text('Gateway'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 

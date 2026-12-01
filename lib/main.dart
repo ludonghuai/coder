@@ -47,6 +47,7 @@ import 'extensions/theme_extensions.dart';
 import 'ide/editor_minimap_setting.dart';
 import 'ide/editor_word_wrap.dart';
 import 'ide/explorer_compact_folders.dart';
+import 'ide/file_encoding.dart';
 import 'ide/git/commit_message.dart' show CommitMessagePromptSetting;
 import 'ide/git/git_repository.dart';
 import 'ide/git/repository_scan.dart';
@@ -75,6 +76,7 @@ import 'kernel/commit_attribution.dart';
 import 'kernel/extension_switches.dart';
 import 'kernel/prompt_suggestions.dart';
 import 'workspace/session_tools.dart';
+import 'chat/auto_keep_changes_setting.dart';
 import 'chat/composer/composer_polish.dart' show ComposerPolishSetting;
 import 'kernel/queued_messages.dart';
 import 'kernel/thincoder/thincoder_locator.dart';
@@ -219,7 +221,10 @@ Future<void> main(List<String> arguments) async {
   // they change on disk.
   final files = kIsWeb ? null : SettingsFiles.instance;
   await files?.load();
-  if (files != null) keepLanguageModes(files.storage);
+  if (files != null) {
+    keepLanguageModes(files.storage);
+    keepFileEncodings(files.storage);
+  }
   files?.watch();
   if (files != null) {
     // Settings → Network: the proxy every request and Claude Code go
@@ -287,7 +292,8 @@ Future<void> main(List<String> arguments) async {
   SshHosts.instance.savedServers = () => workspace.sshServers;
   SshHosts.instance.activeHost = () {
     final location = workspace.current?.project.path;
-    return location == null ? null : RemoteLocation.hostOf(location);
+    return (location == null ? null : RemoteLocation.hostOf(location)) ??
+        workspace.sidebarHost;
   };
   // The conversations' titles and projects, kept with their calls.
   UsageLedger.titleOf = (session) => switch (workspace.threads
@@ -599,6 +605,22 @@ void followSettingsFiles(SettingsFiles files) {
           debugPrint('${RewindFilesSetting.settingKey} not kept: $error');
         }),
   );
+  // Agent file changes: kept automatically when on, skipping pending review UI
+  // while still keeping per-turn rewind snapshots.
+  AutoKeepChangesSetting.current = () => AutoKeepChangesSetting.enabled(
+    files.settings[AutoKeepChangesSetting.settingKey],
+  );
+  AutoKeepChangesSetting.changes = files.settings;
+  AutoKeepChangesSetting.write = (on) => unawaited(
+    files.settings
+        .update(
+          AutoKeepChangesSetting.settingKey,
+          on ? AutoKeepChangesSetting.on : null,
+        )
+        .catchError((Object error) {
+          debugPrint('${AutoKeepChangesSetting.settingKey} not kept: $error');
+        }),
+  );
   // Settings → Customize's switches: the skills, MCP servers and tools
   // turned off, given each agent at start and as they change.
   ExtensionSwitches.current = () =>
@@ -750,6 +772,8 @@ void followSettingsFiles(SettingsFiles files) {
   EditorMinimap.follow(files.settings);
   // Whether the explorer compresses single-child folders into one row.
   ExplorerCompactFolders.follow(files.settings);
+  // Default file character encoding (`files.encoding`) and auto-guessing.
+  FileEncodingSettings.follow(files.settings);
   // Whether selecting text in a terminal copies it to the clipboard.
   TerminalCopyOnSelection.follow(files.settings);
   // settings.json's git.autofetchInterval: seconds between background

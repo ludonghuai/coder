@@ -7,6 +7,8 @@ import '../../bash_exe/bao_bash.dart';
 import '../../bash_exe/bao_bash_view.dart';
 import '../../ide/explorer_compact_folders.dart';
 import '../../ide/explorer_excludes.dart';
+import '../../ide/file_encoding.dart';
+import '../../ide/file_service.dart' show TextEncodings;
 import '../../ide/git/commit_message.dart' show CommitMessagePromptSetting;
 import '../../ide/git/git_repository.dart' show GitAutoFetchSetting;
 import '../../ide/terminal/terminal_clipboard.dart'
@@ -19,6 +21,7 @@ import '../../kernel/claude_code/claude_core_setting.dart';
 import '../../kernel/claude_code/claude_path_setting.dart';
 import '../../kernel/commit_attribution.dart';
 import '../../kernel/prompt_suggestions.dart';
+import '../../chat/auto_keep_changes_setting.dart';
 import '../../chat/composer/composer_polish.dart' show ComposerPolishSetting;
 import '../../chat/editor_context_setting.dart';
 import '../../chat/rewind_files_setting.dart';
@@ -342,6 +345,8 @@ class GeneralSettingsPage extends StatelessWidget {
         ?settings,
         TerminalCopyOnSelection.on,
         ExplorerCompactFolders.on,
+        FileEncodingSettings.defaultEncoding,
+        FileEncodingSettings.autoGuess,
       ]),
       builder: (context, _) {
         final current = CommitAttribution.parse(
@@ -438,6 +443,17 @@ class GeneralSettingsPage extends StatelessWidget {
                     RewindFilesSetting.keep.name:
                         l10n.generalSettingsRewindKeep,
                   },
+                ),
+                SettingsSwitchRow(
+                  label: l10n.generalSettingsAutoKeepChanges,
+                  description: l10n.generalSettingsAutoKeepChangesDescription,
+                  value: AutoKeepChangesSetting.enabled(
+                    settings?[AutoKeepChangesSetting.settingKey],
+                  ),
+                  onChanged: (on) => _write(
+                    AutoKeepChangesSetting.settingKey,
+                    on ? AutoKeepChangesSetting.on : null,
+                  ),
                 ),
                 SettingsRow(
                   label: l10n.generalSettingsComposerSendShortcut,
@@ -619,6 +635,75 @@ class GeneralSettingsPage extends StatelessWidget {
                       },
                     ),
                     _gitAutoFetchRow(context),
+                    Builder(
+                      builder: (context) {
+                        final currentEncoding = settings != null
+                            ? FileEncodingSettings.parseEncoding(
+                                settings[FileEncodingSettings.encodingKey],
+                              )
+                            : FileEncodingSettings.defaultEncoding.value;
+                        final encodingLabel = TextEncodings.labelLongOf(
+                          currentEncoding,
+                        );
+                        return SettingsRow(
+                          label: l10n.generalSettingsFileEncoding,
+                          description:
+                              l10n.generalSettingsFileEncodingDescription,
+                          trailing: SettingsDropdown(
+                            current: encodingLabel,
+                            width: 240,
+                            semanticLabel: l10n
+                                .generalSettingsFileEncodingLabel(
+                                  encodingLabel,
+                                ),
+                            entries: () => [
+                              for (final info in TextEncodings.all)
+                                IdeMenuAction(
+                                  info.labelLong,
+                                  checked: info.id == currentEncoding,
+                                  onSelected: () {
+                                    FileEncodingSettings.defaultEncoding.value =
+                                        info.id;
+                                    if (settings != null) {
+                                      _write(
+                                        FileEncodingSettings.encodingKey,
+                                        info.id == TextEncodings.utf8Id
+                                            ? null
+                                            : info.id,
+                                      );
+                                    } else {
+                                      FileEncodingSettings.setDefaultEncoding(
+                                        info.id,
+                                      );
+                                    }
+                                  },
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    SettingsSwitchRow(
+                      label: l10n.generalSettingsAutoGuessEncoding,
+                      description:
+                          l10n.generalSettingsAutoGuessEncodingDescription,
+                      value: settings != null
+                          ? FileEncodingSettings.parseAutoGuess(
+                              settings[FileEncodingSettings.autoGuessKey],
+                            )
+                          : FileEncodingSettings.autoGuess.value,
+                      onChanged: (on) {
+                        FileEncodingSettings.autoGuess.value = on;
+                        if (settings != null) {
+                          _write(
+                            FileEncodingSettings.autoGuessKey,
+                            on ? null : false,
+                          );
+                        } else {
+                          FileEncodingSettings.setAutoGuess(on);
+                        }
+                      },
+                    ),
                     _GitCommitMessagePromptSetting(
                       value: CommitMessagePromptSetting.parse(
                         settings?[CommitMessagePromptSetting.settingKey],

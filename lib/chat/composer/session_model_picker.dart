@@ -6,7 +6,8 @@ import '../../channel/channel_setup.dart' show ChannelSetup;
 import '../../kernel/agent_kernel.dart';
 import '../../kernel/kernel_types.dart';
 import '../../l10n/l10n.dart';
-import '../../models/model_provider.dart' show ProviderProtocol, parseModelRef;
+import '../../models/model_provider.dart'
+    show ProviderProtocol, builtinProviderId, parseModelRef;
 import '../../models/model_providers.dart';
 import '../../models/model_runtime.dart' show codexService;
 import '../../models/model_welcome.dart';
@@ -184,6 +185,10 @@ class SessionModelPicker extends StatelessWidget {
       // thincoder 的模型归 CLI 自己的配置管：provider 一长串，打开时先收起，
       // 只让选中的那组展开；底部的管理入口指向 thincoder 的模型页，不是本应用的模型设置。
       startCollapsed: session.kernel.id == 'thincoder',
+      alwaysShowGroups: model.options.any(
+        (option) =>
+            option.group != null && option.group!.id != builtinProviderId,
+      ),
       footers: [
         if (fallback != null)
           (

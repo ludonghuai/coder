@@ -31,6 +31,7 @@ class ActivityStrip extends StatefulWidget {
     required this.tasks,
     required this.changes,
     required this.onKeep,
+    this.onKeepPermanently,
     this.root = '.',
     this.paths,
     this.onUndo,
@@ -76,6 +77,10 @@ class ActivityStrip extends StatefulWidget {
   /// description, flipping up to the next as it goes on.
   final String? Function(KernelTask task)? detailOf;
   final VoidCallback onKeep;
+
+  /// Keeps all changes and enables automatic acceptance for future edits;
+  /// shown in the changed files header's context menu when set.
+  final VoidCallback? onKeepPermanently;
 
   /// Null when the changes cannot be put back: no Undo then.
   final VoidCallback? onUndo;
@@ -322,6 +327,7 @@ class _ActivityStripState extends State<ActivityStrip> {
                   onUndo: widget.onUndo,
                   undoTooltip: widget.undoTooltip,
                   onKeep: widget.onKeep,
+                  onKeepPermanently: widget.onKeepPermanently,
                 ),
                 if (_filesExpanded)
                   Padding(
@@ -351,12 +357,18 @@ class _ActivityStripState extends State<ActivityStrip> {
 }
 
 class _StripRow extends StatelessWidget {
-  const _StripRow({required this.children, this.onTap, this.semanticLabel});
+  const _StripRow({
+    required this.children,
+    this.onTap,
+    this.onContextMenu,
+    this.semanticLabel,
+  });
 
   static const double height = 28;
 
   final List<Widget> children;
   final VoidCallback? onTap;
+  final ValueChanged<Offset>? onContextMenu;
 
   /// What a tap on it does, read out.
   final String? semanticLabel;
@@ -368,6 +380,9 @@ class _StripRow extends StatelessWidget {
       builder: (context, hovered) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onSecondaryTapUp: onContextMenu == null
+            ? null
+            : (details) => onContextMenu!(details.globalPosition),
         child: Container(
           height: height,
           margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -668,8 +683,13 @@ class _TasksHeader extends StatelessWidget {
 
 class _FilesHeader extends StatelessWidget {
   const _FilesHeader({
-    required this.changes, required this.expanded, required this.onToggle,
-    required this.onUndo, required this.onKeep, required this.undoTooltip,
+    required this.changes,
+    required this.expanded,
+    required this.onToggle,
+    required this.onUndo,
+    required this.onKeep,
+    required this.undoTooltip,
+    this.onKeepPermanently,
   });
 
   final List<FileChange> changes;
@@ -678,6 +698,34 @@ class _FilesHeader extends StatelessWidget {
   final VoidCallback? onUndo;
   final String? undoTooltip;
   final VoidCallback onKeep;
+  final VoidCallback? onKeepPermanently;
+
+  void _showMenu(BuildContext context, Offset position) {
+    final l10n = context.l10n;
+    unawaited(
+      showIdeMenu(
+        context,
+        position: position,
+        entries: ideMenuGroups([
+          [
+            IdeMenuAction(l10n.stripKeepAll, onSelected: onKeep),
+            IdeMenuAction(
+              l10n.stripUndoAll,
+              enabled: onUndo != null,
+              onSelected: onUndo,
+            ),
+          ],
+          if (onKeepPermanently case final keepPermanently?)
+            [
+              IdeMenuAction(
+                l10n.stripAlwaysAccept,
+                onSelected: keepPermanently,
+              ),
+            ],
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -685,6 +733,7 @@ class _FilesHeader extends StatelessWidget {
     final removed = changes.fold(0, (sum, change) => sum + change.removed);
     return _StripRow(
       onTap: onToggle,
+      onContextMenu: (position) => _showMenu(context, position),
       children: [
         // Narrow, the label gives way to the buttons.
         Expanded(
