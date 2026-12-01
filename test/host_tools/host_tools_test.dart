@@ -416,4 +416,12 @@ void main() {
     expect(result['isError'], isTrue);
     expect(((result['content'] as List).single as Map)['text'], 'No tool generate_image.');
   });
+
+  test('a tool unregistered after register stays known to called() for rendering', () {
+    final tool = _tool('retired_tool');
+    HostTools.register(tool);
+    HostTools.unregister('retired_tool');
+    expect(HostTools.lookup('retired_tool'), isNull);
+    expect(HostTools.called('mcp__baocode__retired_tool'), same(tool));
+  });
 }

@@ -4686,11 +4686,6 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       _retitle(thread, trimmed);
       return true;
     }
-    // Kept here too: its CLI takes the name only once running.
-    if (thread._id case final id?) {
-      _names[id] = trimmed;
-      _save();
-    }
     final record = thread.record;
     // Its kernel takes a title only where it can rename (§3.4); anything
     // else falls to the catalog or the host's names, open or not.
@@ -4703,6 +4698,14 @@ class Workspace extends ChangeNotifier implements ColorThemeStorage {
       if (byKernel && thread.session.renameConfirmed) {
         thread.session.rename(trimmed);
       } else {
+        // Kept here too for kernels without their own stored rename: the CLI
+        // takes the name only once running.
+        if (thread.kernel.catalog is! RenamesStoredSessions) {
+          if (thread._id case final id?) {
+            _names[id] = trimmed;
+            _save();
+          }
+        }
         _retitle(thread, trimmed);
       }
       return true;

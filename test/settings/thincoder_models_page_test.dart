@@ -135,7 +135,10 @@ void main() {
     const key = 'sk-test-1234';
     final logs = Directory(p.join(root.path, 'logs'))..createSync();
     EventLog.current = EventLog(logs.path);
-    addTearDown(() => EventLog.current = null);
+    addTearDown(() {
+      EventLog.current?.close();
+      EventLog.current = null;
+    });
     // A line of the app's own, so the file exists to be read.
     appEvent('test', 'starting');
 

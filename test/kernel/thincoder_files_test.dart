@@ -92,6 +92,7 @@ Directory _temp() {
 Directory _log() {
   final dir = Directory.systemTemp.createTempSync('thincoder-files-events');
   addTearDown(() {
+    EventLog.current?.close();
     EventLog.current = null;
     dir.deleteSync(recursive: true);
   });

@@ -33,7 +33,8 @@ abstract final class HostTools {
   /// session counts its own): to cancel them.
   static final Map<(String?, Object), Completer<void>> _calls = {};
 
-  static void register(HostTool tool) => _tools[tool.name] = tool;
+  static void register(HostTool tool) =>
+      _tools[tool.name] = _shown[tool.name] = tool;
 
   static void unregister(String name) => _tools.remove(name);
 

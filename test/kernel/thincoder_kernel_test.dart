@@ -267,6 +267,7 @@ Future<void> _let(_Session s, {bool hold = false}) async {
 Directory _log() {
   final dir = Directory.systemTemp.createTempSync('thincoder-events');
   addTearDown(() {
+    EventLog.current?.close();
     EventLog.current = null;
     dir.deleteSync(recursive: true);
   });
@@ -2071,6 +2072,7 @@ void main() {
       // and what it could not read is said in the log, never dropped.
       final dir = Directory.systemTemp.createTempSync('thincoder-events');
       addTearDown(() {
+        EventLog.current?.close();
         EventLog.current = null;
         dir.deleteSync(recursive: true);
       });
@@ -4329,6 +4331,7 @@ void main() {
     });
 
     tearDown(() {
+      EventLog.current?.close();
       EventLog.current = null;
       if (logs.existsSync()) logs.deleteSync(recursive: true);
     });
@@ -4674,6 +4677,7 @@ void main() {
 
     tearDown(() {
       DataDirectory.current = previousData;
+      EventLog.current?.close();
       EventLog.current = null;
       ThincoderPathSetting.current = () => null;
       ThincoderLocator.candidatesOverride = null;
@@ -4923,7 +4927,7 @@ void main() {
       session.rename('A');
       await settle();
       expect(events.whereType<SessionRenamed>(), hasLength(1));
-      expect(session.takeRenamed(), 'A');
+      expect(session.takeRenamed(), (title: 'A', automatic: false));
       expect(agents.single.requests('session/set_title'), hasLength(1));
 
       // What workspace._sync does with the title it was just told (§28.4).
