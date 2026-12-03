@@ -11,7 +11,6 @@ import '../kernel_types.dart';
 import '../output_meter.dart';
 import 'claude_goal.dart';
 import 'claude_numbers.dart';
-import 'claude_sdk_tools.dart';
 import 'turn_stats.dart';
 
 /// Translates Claude Code's conversation messages (stream-json output, or

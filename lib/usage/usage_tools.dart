@@ -7,7 +7,6 @@ import 'package:path/path.dart' as p;
 
 import '../host_tools/host_tools.dart';
 import '../kernel/claude_code/claude_environment.dart';
-import '../kernel/claude_code/claude_sdk_tools.dart';
 import '../models/model_providers.dart';
 import 'usage_ledger.dart';
 import 'usage_prices.dart';

@@ -31,7 +31,6 @@ import 'package:baocode/chat/widgets/user_message_bubble.dart';
 import 'package:baocode/chat/chat_find.dart';
 import 'package:baocode/chat/chat_history_view.dart';
 import 'package:baocode/chat/chat_session.dart';
-import 'package:baocode/kernel/agent_kernel.dart' show KernelContext;
 import 'package:baocode/chat/chat_screen.dart';
 import 'package:baocode/chat/composer/composer.dart';
 import 'package:baocode/chat/composer/composer_caret.dart';

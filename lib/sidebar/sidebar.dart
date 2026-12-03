@@ -2327,7 +2327,7 @@ class _SidebarState extends State<Sidebar>
         onRenamed: (title) async {
           final accepted =
               title == null || await _workspace.rename(thread, title);
-          if (!mounted) return;
+          if (!mounted || !context.mounted) return;
           setState(() => _renaming = null);
           if (!accepted) {
             await showIdeDialog(

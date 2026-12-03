@@ -7,12 +7,10 @@ import 'package:baocode/browser/btest/btest_run_state.dart';
 import 'package:baocode/chat/chat_models.dart';
 import 'package:baocode/chat/chat_session.dart';
 import 'package:baocode/chat/chat_session_overlay.dart';
-import 'package:baocode/chat/editor_context.dart';
 import 'package:baocode/chat/open_editor.dart';
 import 'package:baocode/kernel/agent_kernel.dart';
 import 'package:baocode/kernel/kernel_event.dart';
 import 'package:baocode/kernel/kernel_types.dart';
-import 'package:baocode/kernel/transcript.dart';
 
 // The host ⇄ overlay contract (design §29.1–§29.3): what the host opens to
 // an overlay, in which order it calls it, and that it reads nothing back
@@ -72,8 +70,11 @@ _Kernel _kernelFor(String id) {
 /// it was called, and the ones with an answer give what the test set.
 class _FakeOverlay implements ChatSessionOverlay {
   final List<String> calls = [];
+  @override
   final List<ChatItem> items = [];
+  @override
   final List<TurnMark> turns = [];
+  @override
   bool btestOn = false;
 
   /// What [restoreKernel] gives back: a kernel the host must then use.

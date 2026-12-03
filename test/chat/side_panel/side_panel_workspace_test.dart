@@ -410,7 +410,7 @@ void main() {
     await _pump(
       tester,
       section: SidePanelSection.changes,
-      roots: const [docs, notes, _api],
+      roots: [docs, notes, _api],
       repositories: [(docs, docsGit), (notes, notesGit), (_api, apiGit)],
     );
     expect(find.textContaining('doesn\'t have a Git repository'), findsNothing);

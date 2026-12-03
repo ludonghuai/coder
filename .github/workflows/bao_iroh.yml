@@ -18,8 +18,7 @@ on:
       - .github/workflows/bao_iroh.yml
       - .github/actions/bao-iroh-prebuilt/**
       - .github/actions/setup-rust/**
-  schedule:
-    - cron: '17 3 * * *'
+  # Fork disables upstream daily schedule; trigger manually if rebuilding prebuilt cache.
   workflow_dispatch:
 
 permissions:

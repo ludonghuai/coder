@@ -13,7 +13,6 @@ import '../chat/chat_models.dart';
 import '../chat/chat_session.dart';
 import '../host_tools/host_tools.dart';
 import '../images/image_tools.dart' show imagePreview;
-import '../kernel/claude_code/claude_sdk_tools.dart';
 import '../link/chat_codec.dart';
 import '../link/workspace_bridge.dart' show WorkspaceBridge;
 import '../models/image_api.dart' show imageMediaType;

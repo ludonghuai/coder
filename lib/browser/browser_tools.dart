@@ -13,7 +13,6 @@ import 'package:path/path.dart' as p;
 import '../chat/chat_models.dart' show ToolKind;
 import '../host_tools/host_tools.dart';
 import '../images/jpeg_images.dart';
-import '../kernel/claude_code/claude_sdk_tools.dart';
 import '../platform/data_dir.dart';
 import 'btest/btest_mode.dart';
 import 'btest/btest_tool_gate.dart';

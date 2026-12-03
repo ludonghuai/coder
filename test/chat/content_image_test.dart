@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:path/path.dart' as p;
 
 import 'package:baocode/base/step_clock.dart';
 import 'package:baocode/chat/chat_models.dart';

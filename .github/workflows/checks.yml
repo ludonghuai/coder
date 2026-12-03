@@ -22,8 +22,7 @@ on:
   push:
     branches: [main]
     paths-ignore: *docs
-  schedule:
-    - cron: '47 18 * * *'
+  # Fork disables upstream nightly schedule; use Actions -> Run workflow when needed.
   workflow_dispatch:
 
 permissions:
